@@ -181,7 +181,7 @@ export function Signup() {
                 I agree to the{' '}
                 <a href="#terms" className="text-accent hover:text-accent/90">Terms of Service</a>
                 {' '}and{' '}
-                <a href="#privacy" className="text-accent hover:text-accent/90">Privacy Policy</a>
+                <a href="/privacy" target="_blank" rel="noopener" className="text-accent hover:text-accent/90">Privacy Policy</a>
               </label>
             </div>
 

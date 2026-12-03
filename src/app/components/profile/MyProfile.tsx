@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Mail, Phone, MapPin, Save, Camera, Building2, Upload, ShieldCheck, Edit3 } from 'lucide-react';
+import { Link, useNavigate } from 'react-router';
+import { Mail, Phone, MapPin, Save, Camera, Building2, Upload, ShieldCheck, Edit3, AlertTriangle, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../../contexts/AuthContext';
 import { supabase } from '../../../lib/supabase';
@@ -469,6 +470,110 @@ export function MyProfile() {
               </div>
             </div>
           </div>
+        </div>
+      </div>
+
+      {isOwner && <DeleteAccountSection />}
+    </div>
+  );
+}
+
+function DeleteAccountSection() {
+  const { logout } = useAuth();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const [confirmText, setConfirmText] = useState('');
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const handleDelete = async () => {
+    if (confirmText.trim() !== 'DELETE') return;
+    setIsDeleting(true);
+    try {
+      const { data, error } = await supabase.functions.invoke<{ success: boolean; error?: string }>(
+        'delete-account',
+        { body: { confirm: 'DELETE' } },
+      );
+      if (error || !data?.success) {
+        let message = data?.error;
+        const context: any = (error as any)?.context;
+        if (!message && context && typeof context.json === 'function') {
+          try {
+            message = (await context.json())?.error;
+          } catch {
+            /* body was not JSON */
+          }
+        }
+        throw new Error(message || 'Could not delete your account. Try again or contact support.');
+      }
+      await logout().catch(() => {});
+      toast.success('Your account and all its data have been deleted.');
+      navigate('/', { replace: true });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not delete your account');
+      setIsDeleting(false);
+    }
+  };
+
+  return (
+    <div className="bg-card border border-red-200 dark:border-red-400/25 rounded-xl p-5 md:p-6">
+      <div className="flex items-start gap-3">
+        <div className="h-9 w-9 rounded-lg bg-red-100 dark:bg-red-500/15 flex items-center justify-center text-red-600 dark:text-red-300 flex-shrink-0">
+          <AlertTriangle className="w-4.5 h-4.5" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <h3 className="text-[16px] font-semibold text-foreground tracking-tight">Delete account</h3>
+          <p className="text-sm text-muted-foreground mt-1">
+            Permanently deletes your login, your company and every customer, item, invoice, quotation, challan, note,
+            receipt and auditor in it. This cannot be undone — export any invoices and reports you need to keep first.{' '}
+            <Link to="/delete-account" className="text-violet-600 dark:text-violet-300 underline">Learn more</Link>
+          </p>
+
+          {!open ? (
+            <button
+              type="button"
+              onClick={() => setOpen(true)}
+              className="mt-4 inline-flex items-center gap-2 h-10 px-5 rounded-full border border-red-300 dark:border-red-400/40 text-red-600 dark:text-red-300 text-[13.5px] font-semibold hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
+            >
+              <Trash2 className="w-4 h-4" />
+              Delete my account
+            </button>
+          ) : (
+            <div className="mt-4 space-y-3 max-w-md">
+              <label className="block text-[13px] text-foreground">
+                Type <strong>DELETE</strong> to confirm
+              </label>
+              <input
+                value={confirmText}
+                onChange={(e) => setConfirmText(e.target.value)}
+                autoCapitalize="characters"
+                autoComplete="off"
+                disabled={isDeleting}
+                className="w-full px-3.5 h-11 border border-red-300 dark:border-red-400/30 bg-input-background rounded-lg text-[14px] text-foreground focus:outline-none focus:ring-2 focus:ring-red-500/25"
+              />
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    setConfirmText('');
+                  }}
+                  disabled={isDeleting}
+                  className="h-10 px-5 rounded-full border border-violet-200 dark:border-violet-400/25 bg-card text-foreground text-[13.5px] font-medium hover:bg-violet-50 dark:hover:bg-violet-500/10 disabled:opacity-60"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  disabled={confirmText.trim() !== 'DELETE' || isDeleting}
+                  className="inline-flex items-center gap-2 h-10 px-5 rounded-full bg-red-600 hover:bg-red-500 text-white text-[13.5px] font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  {isDeleting ? 'Deleting…' : 'Permanently delete'}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

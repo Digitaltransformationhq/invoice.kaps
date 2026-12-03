@@ -3,6 +3,7 @@ import { Toaster } from 'sonner';
 import { AuthProvider } from '../contexts/AuthContext';
 import { LandingPage } from './components/LandingPage';
 import { ResetPassword } from './components/auth/ResetPassword';
+import { PrivacyPolicy, DeleteAccountInfo } from './components/legal/LegalPages';
 import { DashboardLayout } from './components/dashboard/DashboardLayout';
 import { Dashboard } from './components/dashboard/Dashboard';
 import { InvoiceList } from './components/invoices/InvoiceList';
@@ -38,6 +39,8 @@ export default function App() {
           <Routes>
             <Route path="/" element={<LandingPage />} />
             <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/privacy" element={<PrivacyPolicy />} />
+            <Route path="/delete-account" element={<DeleteAccountInfo />} />
             <Route path="/app" element={<DashboardLayout />}>
               <Route index element={<ProtectedRoute permission="dashboard"><Dashboard /></ProtectedRoute>} />
               <Route path="dashboard" element={<ProtectedRoute permission="dashboard"><Dashboard /></ProtectedRoute>} />

@@ -1293,7 +1293,7 @@ export function LandingPage() {
               <div className="md:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-8">
                 <FooterCol heading="Product" links={['Tax Invoices', 'Customers', 'Items & Services', 'Reports & GSTR-1', 'Receipts']} />
                 <FooterCol heading="Company" links={['About', 'Customers', 'Contact', 'Pricing', 'Press kit']} />
-                <FooterCol heading="Legal" links={['Privacy Policy', 'Terms of Service', 'Security', 'GDPR']} />
+                <FooterCol heading="Legal" links={['Privacy Policy', 'Delete your account', 'Terms of Service', 'Security']} />
               </div>
             </div>
 
@@ -2711,6 +2711,11 @@ function Testimonial({
   );
 }
 
+const FOOTER_HREFS: Record<string, string> = {
+  'Privacy Policy': '/privacy',
+  'Delete your account': '/delete-account',
+};
+
 function FooterCol({ heading, links }: { heading: string; links: string[] }) {
   return (
     <div>
@@ -2718,7 +2723,7 @@ function FooterCol({ heading, links }: { heading: string; links: string[] }) {
       <ul className="space-y-2.5">
         {links.map((l) => (
           <li key={l}>
-            <a href="#" className="text-[13px] text-slate-700 dark:text-white/70 hover:text-slate-900 dark:hover:text-white transition-colors">{l}</a>
+            <a href={FOOTER_HREFS[l] ?? '#'} className="text-[13px] text-slate-700 dark:text-white/70 hover:text-slate-900 dark:hover:text-white transition-colors">{l}</a>
           </li>
         ))}
       </ul>

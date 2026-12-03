@@ -19,3 +19,8 @@ verify_jwt = false
 # must be off. The function validates input, only redirects to our own origins,
 # and enforces a per-account cooldown through password_reset_gate().
 verify_jwt = false
+
+[functions.delete-account]
+# The function resolves the caller's own session through /auth/v1/user and
+# deletes only that owner's company and login, so the gateway check is off.
+verify_jwt = false
