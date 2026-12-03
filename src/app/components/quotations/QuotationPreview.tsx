@@ -28,6 +28,8 @@ interface Props {
   templateId?: string | null;
   /** Called when the user picks another format, so the caller can store it. */
   onTemplateChange?: (templateId: string) => void;
+  /** Called after the quotation is shared or emailed, so the caller can mark it sent. */
+  onSent?: () => void;
 }
 
 const EMPTY_COMPANY: InvoiceCompanyDetails = {
@@ -46,7 +48,7 @@ const EMPTY_COMPANY: InvoiceCompanyDetails = {
  * default invoice format); picking another reports it through
  * `onTemplateChange` so the caller can store it.
  */
-export function QuotationPreview({ open, onClose, number, date, validUntil, customer, items, notes, terms, templateId: storedTemplateId, onTemplateChange }: Props) {
+export function QuotationPreview({ open, onClose, number, date, validUntil, customer, items, notes, terms, templateId: storedTemplateId, onTemplateChange, onSent }: Props) {
   const { user } = useAuth();
   const areaRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
@@ -176,7 +178,7 @@ export function QuotationPreview({ open, onClose, number, date, validUntil, cust
           <select
             value={templateId}
             onChange={(e) => { setTemplateId(e.target.value); onTemplateChange?.(e.target.value); }}
-            className="kaps-compact-select h-9 max-w-[9.5rem] px-2 text-[12px] border border-border rounded bg-card text-foreground"
+            className="kaps-compact-select h-9 max-w-[7.5rem] sm:max-w-[9.5rem] px-2 text-[12px] border border-border rounded bg-card text-foreground"
             title="Quotation format"
             aria-label="Quotation format"
           >
@@ -184,10 +186,10 @@ export function QuotationPreview({ open, onClose, number, date, validUntil, cust
               <option key={t.id} value={t.id}>{t.name}</option>
             ))}
           </select>
-          <button disabled={busy} onClick={() => perform(async blob => { const result = await sharePdf(blob, fileName, message, `Quotation ${number}`); if (result === 'downloaded') toast.success('Quotation downloaded'); })} className="hidden sm:inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm hover:bg-muted disabled:opacity-50"><MessageCircle className="w-4 h-4" /> Share</button>
+          <button disabled={busy} onClick={() => perform(async blob => { const result = await sharePdf(blob, fileName, message, `Quotation ${number}`); if (result === 'downloaded') toast.success('Quotation downloaded — attach it to your message'); if (result !== 'cancelled') onSent?.(); })} className="inline-flex h-9 w-9 sm:w-auto items-center justify-center gap-2 rounded-md border sm:px-3 text-sm hover:bg-muted disabled:opacity-50" title="Share"><MessageCircle className="w-4 h-4" /> <span className="hidden sm:inline">Share</span></button>
           <button disabled={busy} onClick={() => perform(blob => { const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = fileName; a.click(); setTimeout(() => URL.revokeObjectURL(url), 3000); })} className="h-9 w-9 inline-flex items-center justify-center rounded-md border hover:bg-muted disabled:opacity-50" title="Download PDF"><Download className="w-4 h-4" /></button>
           <button disabled={busy} onClick={() => perform(printPdfBlob)} className="h-9 w-9 inline-flex items-center justify-center rounded-md border hover:bg-muted disabled:opacity-50" title="Print"><Printer className="w-4 h-4" /></button>
-          <button onClick={() => { const subject = encodeURIComponent(`Quotation ${number}`); const body = encodeURIComponent(message); window.location.href = `mailto:${customer.email || ''}?subject=${subject}&body=${body}`; }} className="h-9 w-9 inline-flex items-center justify-center rounded-md border hover:bg-muted" title="Email"><Mail className="w-4 h-4" /></button>
+          <button onClick={() => { const subject = encodeURIComponent(`Quotation ${number}`); const body = encodeURIComponent(message); window.location.href = `mailto:${customer.email || ''}?subject=${subject}&body=${body}`; onSent?.(); }} className="h-9 w-9 inline-flex items-center justify-center rounded-md border hover:bg-muted" title="Email"><Mail className="w-4 h-4" /></button>
           <button onClick={onClose} className="h-9 w-9 inline-flex items-center justify-center rounded-md hover:bg-muted"><X className="w-5 h-5" /></button>
         </div>
       </div>

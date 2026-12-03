@@ -14,7 +14,7 @@ create table if not exists public.quotations (
   subtotal numeric(12,2) not null default 0,
   total_tax numeric(12,2) not null default 0,
   total_amount numeric(12,2) not null default 0,
-  status text not null default 'draft' check (status in ('draft','sent','accepted','rejected','expired')),
+  status text not null default 'draft' check (status in ('draft','created','sent','accepted','rejected','expired')),
   notes text,
   terms text,
   created_by uuid,
@@ -26,6 +26,12 @@ create table if not exists public.quotations (
 -- The format (invoice layout) this quotation prints in. NULL = the company's
 -- default invoice format; see src/lib/invoiceTemplates.ts for the ids.
 alter table public.quotations add column if not exists quotation_template text;
+
+-- 'created' = saved and ready, not yet shared with the customer. Sharing or
+-- emailing it from the preview moves it to 'sent'.
+alter table public.quotations drop constraint if exists quotations_status_check;
+alter table public.quotations add constraint quotations_status_check
+  check (status in ('draft','created','sent','accepted','rejected','expired'));
 
 create index if not exists quotations_company_date_idx on public.quotations(company_id, quotation_date desc);
 create index if not exists quotations_customer_idx on public.quotations(customer_id);

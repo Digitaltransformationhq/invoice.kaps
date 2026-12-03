@@ -36,7 +36,7 @@ export function Modern({ doc, copyLabel, className = '' }: InvoiceTemplateProps)
     ['Date', formatDate(meta.date)],
     ...(meta.dueDate ? ([[labels.dueDate, formatDate(meta.dueDate)]] as Array<[string, string]>) : []),
     ['Place of Supply', meta.placeOfSupply],
-    ['Reverse Charge', meta.reverseCharge ? 'YES' : 'NO'],
+    ...(doc.kind === 'quotation' ? [] : ([['Reverse Charge', meta.reverseCharge ? 'YES' : 'NO']] as Array<[string, string]>)),
     ...(meta.customerType ? ([['Customer Type', meta.customerType]] as Array<[string, string]>) : []),
     ...(meta.billType ? ([['Bill Type', meta.billType]] as Array<[string, string]>) : []),
     ...(meta.poNumber

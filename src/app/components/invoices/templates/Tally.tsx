@@ -135,8 +135,17 @@ export function Tally({ doc, copyLabel, className = '' }: InvoiceTemplateProps) 
                   <div className={value}>{formatTallyDate(meta.date)}</div>
                 </div>
                 <div className="p-1.5 flex-1 min-h-[9mm]">
-                  <div className={label}>Mode/Terms of Payment</div>
-                  <div className={value}>{meta.dueDate ? `${labels.dueDateShort} ${formatTallyDate(meta.dueDate)}` : ''}</div>
+                  {doc.kind === 'quotation' ? (
+                    <>
+                      <div className={label}>{labels.dueDate}</div>
+                      <div className={value}>{meta.dueDate ? formatTallyDate(meta.dueDate) : ''}</div>
+                    </>
+                  ) : (
+                    <>
+                      <div className={label}>Mode/Terms of Payment</div>
+                      <div className={value}>{meta.dueDate ? `${labels.dueDateShort} ${formatTallyDate(meta.dueDate)}` : ''}</div>
+                    </>
+                  )}
                 </div>
               </div>
             </div>

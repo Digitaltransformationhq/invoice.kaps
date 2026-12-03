@@ -17,6 +17,7 @@ import { PAGE_CLASS } from './types';
  */
 export function ClassicGst({ doc, copyLabel, className = '' }: InvoiceTemplateProps) {
   const { company, buyer, meta, items, totals, taxSummary, isComposition, isInterState, labels } = doc;
+  const isQuotation = doc.kind === 'quotation';
   const serials = lineSerials(items);
   // Columns in the line-item table, for a heading row spanning all of them.
   const columnCount = 7 + (isComposition ? 0 : isInterState ? 2 : 3);
@@ -84,6 +85,7 @@ export function ClassicGst({ doc, copyLabel, className = '' }: InvoiceTemplatePr
                 <td className="py-1 font-semibold">PLACE OF SUPPLY</td>
                 <td className="py-1">{meta.placeOfSupply}</td>
               </tr>
+              {!isQuotation && (<>
               <tr>
                 <td className="py-1 font-semibold">REVERSE CHARGE</td>
                 <td className="py-1">{meta.reverseCharge ? 'YES' : 'NO'}</td>
@@ -104,6 +106,7 @@ export function ClassicGst({ doc, copyLabel, className = '' }: InvoiceTemplatePr
                 <td className="py-1 font-semibold">TRANSPORT</td>
                 <td className="py-1">{meta.transportMode || '-'} {meta.vehicleNo ? `/ ${meta.vehicleNo}` : ''}</td>
               </tr>
+              </>)}
             </tbody>
           </table>
         </div>

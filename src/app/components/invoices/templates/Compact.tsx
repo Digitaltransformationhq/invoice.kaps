@@ -21,6 +21,7 @@ import { PAGE_CLASS } from './types';
  */
 export function Compact({ doc, copyLabel, className = '' }: InvoiceTemplateProps) {
   const { company, buyer, meta, items, totals, taxSummary, isComposition, isInterState, labels } = doc;
+  const isQuotation = doc.kind === 'quotation';
   const serials = lineSerials(items);
   // Columns in the line-item table, for a heading row spanning all of them.
   const columnCount = 7 + (isComposition ? 0 : isInterState ? 2 : 3);
@@ -79,14 +80,17 @@ export function Compact({ doc, copyLabel, className = '' }: InvoiceTemplateProps
               </tr>
               <tr>
                 <td className="py-0.5 font-semibold">{labels.dueDate}</td>
-                <td className="py-0.5">{meta.dueDate ? formatDate(meta.dueDate) : '-'}</td>
+                <td className="py-0.5" colSpan={isQuotation ? 3 : 1}>{meta.dueDate ? formatDate(meta.dueDate) : '-'}</td>
+                {!isQuotation && (<>
                 <td className="py-0.5 font-semibold pl-2">Rev. Charge</td>
                 <td className="py-0.5">{meta.reverseCharge ? 'YES' : 'NO'}</td>
+                </>)}
               </tr>
               <tr>
                 <td className="py-0.5 font-semibold">Place of Supply</td>
                 <td className="py-0.5" colSpan={3}>{meta.placeOfSupply}</td>
               </tr>
+              {!isQuotation && (<>
               <tr>
                 <td className="py-0.5 font-semibold">Cust. / Bill Type</td>
                 <td className="py-0.5" colSpan={3}>
@@ -105,6 +109,7 @@ export function Compact({ doc, copyLabel, className = '' }: InvoiceTemplateProps
                   {meta.transportMode || '-'} {meta.vehicleNo ? `/ ${meta.vehicleNo}` : ''}
                 </td>
               </tr>
+              </>)}
             </tbody>
           </table>
         </div>

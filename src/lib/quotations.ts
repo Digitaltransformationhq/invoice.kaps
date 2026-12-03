@@ -32,7 +32,7 @@ export interface QuotationRecord {
   subtotal: number;
   total_tax: number;
   total_amount: number;
-  status: 'draft' | 'sent' | 'accepted' | 'rejected' | 'expired';
+  status: 'draft' | 'created' | 'sent' | 'accepted' | 'rejected' | 'expired';
   notes: string | null;
   terms: string | null;
   /** Invoice format id this quotation prints in; null = company default. */
@@ -97,6 +97,11 @@ export async function saveQuotation(
   if (error && /quotation_template/.test(error.message || '')) {
     const { quotation_template: _skipped, ...rest } = record;
     ({ data, error } = await write(rest));
+  }
+  // Same for the 'created' status: until the new check constraint is in, keep
+  // the quotation rather than failing it — save it as sent, as before.
+  if (error && record.status === 'created' && /status_check/.test(error.message || '')) {
+    ({ data, error } = await write({ ...record, status: 'sent' }));
   }
   if (error) throw error;
   return data as QuotationRecord;

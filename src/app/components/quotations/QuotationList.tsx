@@ -9,7 +9,7 @@ import { QuotationPreview } from './QuotationPreview';
 
 const money = (value: number) => `₹${new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2 }).format(Number(value || 0))}`;
 const dateText = (value?: string | null) => value ? new Date(`${value}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
-const statusClasses: Record<string, string> = { draft: 'bg-slate-100 text-slate-700', sent: 'bg-blue-50 text-blue-700', accepted: 'bg-emerald-50 text-emerald-700', rejected: 'bg-rose-50 text-rose-700', expired: 'bg-amber-50 text-amber-700' };
+const statusClasses: Record<string, string> = { draft: 'bg-slate-100 text-slate-700', created: 'bg-violet-100 text-violet-700', sent: 'bg-blue-50 text-blue-700', accepted: 'bg-emerald-50 text-emerald-700', rejected: 'bg-rose-50 text-rose-700', expired: 'bg-amber-50 text-amber-700' };
 
 export function QuotationList() {
   const { user, hasPermission } = useAuth();
@@ -63,11 +63,21 @@ export function QuotationList() {
   useEffect(() => { load(); }, [user?.company_id]);
 
   const filtered = useMemo(() => rows.filter(row => `${row.quotation_number} ${row.customer_name} ${row.status}`.toLowerCase().includes(query.toLowerCase())), [rows, query]);
-  const counts = useMemo(() => ({ total: rows.length, open: rows.filter(r => ['draft', 'sent'].includes(r.status)).length, accepted: rows.filter(r => r.status === 'accepted').length, value: rows.filter(r => r.status !== 'rejected').reduce((sum, r) => sum + Number(r.total_amount || 0), 0) }), [rows]);
+  const counts = useMemo(() => ({ total: rows.length, open: rows.filter(r => ['draft', 'created', 'sent'].includes(r.status)).length, accepted: rows.filter(r => r.status === 'accepted').length, value: rows.filter(r => r.status !== 'rejected').reduce((sum, r) => sum + Number(r.total_amount || 0), 0) }), [rows]);
 
   const setStatus = async (row: QuotationRecord, status: QuotationRecord['status']) => {
     try { const next = await updateQuotationStatus(user, row.id, status); setRows(current => current.map(item => item.id === row.id ? next : item)); toast.success(`Quotation marked ${status}`); } catch (error) { toast.error(error instanceof Error ? error.message : 'Could not update status'); }
     setMenu(null);
+  };
+  // Sharing or emailing from the preview moves a not-yet-sent quotation to 'sent'.
+  // Quotations already accepted / rejected / expired keep their status.
+  const markSent = async (row: QuotationRecord) => {
+    if (!['draft', 'created'].includes(row.status) || !hasPermission('quotations', 'edit')) return;
+    try {
+      const next = await updateQuotationStatus(user, row.id, 'sent');
+      setRows(current => current.map(item => item.id === row.id ? next : item));
+      setPreview(current => current?.id === row.id ? next : current);
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'Could not mark the quotation sent'); }
   };
   // Picking a format in the preview stores it on the quotation.
   const saveTemplate = async (row: QuotationRecord, templateId: string) => {
@@ -109,7 +119,7 @@ export function QuotationList() {
       </div>,
       document.body,
     )}
-    {preview && <QuotationPreview open onClose={() => setPreview(null)} number={preview.quotation_number} date={preview.quotation_date} validUntil={preview.valid_until || ''} customer={{ name: preview.customer_name, ...preview.customer_details }} items={preview.line_items || []} notes={preview.notes || ''} terms={preview.terms || ''} templateId={preview.quotation_template} onTemplateChange={templateId => saveTemplate(preview, templateId)} />}
+    {preview && <QuotationPreview open onClose={() => setPreview(null)} number={preview.quotation_number} date={preview.quotation_date} validUntil={preview.valid_until || ''} customer={{ name: preview.customer_name, ...preview.customer_details }} items={preview.line_items || []} notes={preview.notes || ''} terms={preview.terms || ''} templateId={preview.quotation_template} onTemplateChange={templateId => saveTemplate(preview, templateId)} onSent={() => markSent(preview)} />}
   </div>;
 }
 
@@ -122,7 +132,7 @@ function RowMenu({ row, onConvert, onStatus, onDelete }: { row: QuotationRecord;
   const item = 'w-full flex items-center gap-2 px-4 py-2 hover:bg-violet-50 dark:hover:bg-violet-500/10 transition-colors text-left text-sm text-foreground';
   return <div className="w-52 bg-card border border-violet-200 dark:border-violet-400/25 rounded-lg shadow-lg py-1">
     <button onClick={onConvert} className={item}><ReceiptText className="w-4 h-4 text-accent" /> Convert to invoice</button>
-    {row.status !== 'sent' && row.status !== 'accepted' && <button onClick={() => onStatus('sent')} className={item}><Send className="w-4 h-4 text-muted-foreground" /> Mark sent</button>}
+    {(row.status === 'draft' || row.status === 'created') && <button onClick={() => onStatus('sent')} className={item}><Send className="w-4 h-4 text-muted-foreground" /> Mark sent</button>}
     {row.status !== 'accepted' && <button onClick={() => onStatus('accepted')} className={item}><CheckCircle2 className="w-4 h-4 text-success" /> Mark accepted</button>}
     {row.status !== 'rejected' && <button onClick={() => onStatus('rejected')} className={item}><XCircle className="w-4 h-4 text-muted-foreground" /> Mark rejected</button>}
     <div className="border-t border-violet-100 dark:border-violet-400/15 my-1" />

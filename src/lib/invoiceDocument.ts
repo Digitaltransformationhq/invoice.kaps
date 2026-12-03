@@ -323,12 +323,23 @@ export function amountInWordsInr(num: number): string {
   return numberToWords(num).replace(/^Rupees /, 'INR ');
 }
 
+/**
+ * "Rupees Ten Thousand Eight Hundred Twenty Six and Fifty Paise Only". Paise are
+ * spelled out whenever the amount has them — invoices are normally rounded to
+ * the rupee, but quotations (and invoices saved before rounding) are not, and
+ * dropping the paise would make the words disagree with the figure.
+ */
 export function numberToWords(num: number): string {
   const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
   const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
   const teens = ['Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
 
-  if (num === 0) return 'Zero';
+  // Work in whole paise so 0.1 + 0.2 style float noise can't produce "100 Paise".
+  const totalPaise = Math.round(Math.abs(num) * 100);
+  const rupees = Math.floor(totalPaise / 100);
+  const paise = totalPaise % 100;
+
+  if (rupees === 0 && paise === 0) return 'Zero';
 
   const convert = (n: number): string => {
     if (n < 10) return ones[n];
@@ -340,7 +351,8 @@ export function numberToWords(num: number): string {
     return convert(Math.floor(n / 10000000)) + ' Crore' + (n % 10000000 ? ' ' + convert(n % 10000000) : '');
   };
 
-  return 'Rupees ' + convert(Math.floor(num)) + ' Only';
+  const paiseText = paise ? `${rupees ? ' and ' : ''}${convert(paise)} Paise` : '';
+  return 'Rupees ' + (rupees ? convert(rupees) : '') + paiseText + ' Only';
 }
 
 /**
