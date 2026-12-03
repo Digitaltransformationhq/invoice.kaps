@@ -9,9 +9,7 @@ import {
   EyeOff,
   Upload,
   FileText,
-  Sparkles,
   Receipt,
-  Zap,
   IndianRupee,
   Clock,
   Search,
@@ -30,11 +28,7 @@ import {
   Sun,
   Moon,
   MailCheck,
-  Store,
-  Truck,
-  Factory,
-  Briefcase,
-  ShoppingCart
+  QrCode
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { toast, Toaster } from 'sonner';
@@ -1066,71 +1060,65 @@ export function LandingPage() {
         </div>
         {/* ============================== /STICKY HERO + WINDOW SCROLL ZONE ============================== */}
 
-        {/* ============================== BENTO ============================== */}
+        {/* ============================== BILLING JOURNEY ============================== */}
         <section className="relative pb-20 lg:pb-24 px-4 sm:px-6 lg:px-8">
-          <div className="max-w-6xl mx-auto grid md:grid-cols-2 gap-5 lg:gap-6">
-            <div className="kaps-card relative rounded-2xl p-7 lg:p-8 min-h-[360px] overflow-hidden flex flex-col">
-              <div className="kaps-card-glow" aria-hidden />
-              <h3 className="relative text-[17px] sm:text-[18px] font-medium leading-snug text-slate-900 dark:text-white">
-                Trusted across every<br />
-                kind of business
-              </h3>
-              <div className="relative flex-1 flex items-center justify-center">
-                <OrbitVisual />
+          <div className="max-w-6xl mx-auto">
+            <div className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:items-end">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-violet-600 dark:text-violet-300">
+                  One connected workflow
+                </p>
+                <h2 className="mt-4 max-w-2xl text-[30px] sm:text-[38px] lg:text-[46px] leading-[1.08] font-medium tracking-[-0.03em] text-slate-900 dark:text-white">
+                  From sale to filing, without the spreadsheet maze
+                </h2>
+              </div>
+              <p className="max-w-lg text-[14px] sm:text-[15px] leading-7 text-slate-600 dark:text-white/55 lg:justify-self-end">
+                Create compliant invoices, collect payments, track every due amount and prepare GST reports without moving your records between tools.
+              </p>
+            </div>
+
+            <div className="mt-12 overflow-hidden border-y border-slate-200 dark:border-white/10">
+              <div className="grid md:grid-cols-2 xl:grid-cols-4">
+                <JourneyStep
+                  number="01"
+                  eyebrow="Create"
+                  title="Create the right invoice"
+                  description="Customer, item and GST details come together with the correct tax treatment."
+                  visual={<CreateInvoiceVisual />}
+                />
+                <JourneyStep
+                  number="02"
+                  eyebrow="Collect"
+                  title="Make payment effortless"
+                  description="Print your UPI ID and payment QR, then record a receipt when money arrives."
+                  visual={<CollectPaymentVisual />}
+                />
+                <JourneyStep
+                  number="03"
+                  eyebrow="Track"
+                  title="Stay ahead of every due"
+                  description="See what is paid, pending or overdue before it becomes a follow-up problem."
+                  visual={<TrackPaymentVisual />}
+                />
+                <JourneyStep
+                  number="04"
+                  eyebrow="File"
+                  title="Finish the month prepared"
+                  description="Export GSTR-1 data and sales records with the audit trail already intact."
+                  visual={<FileReturnsVisual />}
+                  last
+                />
               </div>
             </div>
 
-            <div className="grid grid-rows-[auto_1fr] gap-5 lg:gap-6">
-              <div className="kaps-card relative rounded-2xl p-7 lg:p-8">
-                <div className="kaps-card-glow" aria-hidden />
-                <div className="relative flex items-center gap-3 mb-5">
-                  <span className="shrink-0 h-7 w-7 rounded-md border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.04] flex items-center justify-center">
-                    <Receipt className="h-3.5 w-3.5 text-slate-500 dark:text-white/70" />
-                  </span>
-                  <div className="flex-1 flex items-center justify-between px-1">
-                    {[0, 1, 2, 3, 4].map((i) => (
-                      <span key={i} className="relative h-1.5 w-1.5">
-                        <span className="absolute inset-0 rounded-full bg-slate-300 dark:bg-white/20" />
-                        <span
-                          className="kaps-pulse absolute inset-0 rounded-full bg-violet-500 shadow-[0_0_6px_1px_rgba(139,92,246,0.75)]"
-                          style={{ animationDelay: `${i * 0.2}s` }}
-                        />
-                      </span>
-                    ))}
-                  </div>
-                  <span className="shrink-0 h-7 w-7 rounded-md border border-violet-400/40 bg-violet-500/15 flex items-center justify-center">
-                    <Sparkles className="h-3.5 w-3.5 text-violet-600 dark:text-violet-300" />
-                  </span>
-                </div>
-
-                <h3 className="relative text-[17px] sm:text-[18px] font-medium leading-snug text-slate-900 dark:text-white">
-                  Compliant invoicing,<br />
-                  in a single workspace
-                </h3>
-              </div>
-
-              <div className="kaps-card relative rounded-2xl p-7 lg:p-8">
-                <div className="kaps-card-glow" aria-hidden />
-                <p className="relative text-[17px] sm:text-[18px] font-medium leading-snug text-slate-900 dark:text-white">
-                  Built for the way<br />
-                  Indian businesses bill
-                </p>
-                <ul className="relative mt-7 space-y-4">
-                  {[
-                    'GSTIN with auto-derived PAN',
-                    'HSN / SAC code lookup',
-                    'Place-of-supply CGST · SGST · IGST',
-                    'Reverse charge & e-Invoice ready',
-                    'Audit-trail for every revision'
-                  ].map((item) => (
-                    <li key={item} className="flex items-center gap-3.5">
-                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-violet-500/15 ring-1 ring-violet-400/30 dark:ring-violet-400/30">
-                        <Zap className="h-3 w-3 text-violet-600 dark:text-violet-300" fill="currentColor" />
-                      </span>
-                      <span className="text-[13.5px] text-slate-700 dark:text-white/75">{item}</span>
-                    </li>
-                  ))}
-                </ul>
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400 dark:text-white/35">
+                Designed for the way you sell
+              </span>
+              <div className="flex flex-wrap gap-x-5 gap-y-2 text-[12.5px] text-slate-600 dark:text-white/60">
+                {['Services', 'Retail', 'Wholesale', 'Manufacturing', 'E-commerce'].map((industry) => (
+                  <span key={industry}>{industry}</span>
+                ))}
               </div>
             </div>
           </div>
@@ -2339,41 +2327,6 @@ export function LandingPage() {
         .kaps-float { animation: kaps-float 5s ease-in-out infinite; }
         .kaps-float-slow { animation: kaps-float 7s ease-in-out infinite; }
 
-        /* Purple pulse travelling across the dotted connector between two icons.
-         * Each dot's violet overlay fades in on a staggered delay, so the glow
-         * appears to flow from the left icon to the right one. */
-        .kaps-pulse {
-          opacity: 0;
-          animation: kaps-pulse 1.6s ease-in-out infinite;
-          will-change: opacity, transform;
-        }
-        @keyframes kaps-pulse {
-          0%, 100% { opacity: 0; transform: scale(0.8); }
-          45%      { opacity: 1; transform: scale(1.5); }
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .kaps-pulse { animation: none; }
-        }
-
-        /* Orbital revolution around the hub. The trailing counter-rotation keeps
-         * each node upright while it travels the ring. Radius/start/duration are
-         * supplied per node via CSS variables. */
-        @keyframes kaps-orbit {
-          from { transform: rotate(var(--start)) translateX(var(--radius)) rotate(calc(-1 * var(--start))); }
-          to   { transform: rotate(calc(var(--start) + 360deg)) translateX(var(--radius)) rotate(calc(-1 * (var(--start) + 360deg))); }
-        }
-        .kaps-orbiter {
-          top: 50%;
-          left: 50%;
-          margin-top: -14px;
-          margin-left: -14px;
-          animation: kaps-orbit var(--dur, 30s) linear infinite;
-          will-change: transform;
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .kaps-orbiter { animation: none; transform: rotate(var(--start)) translateX(var(--radius)) rotate(calc(-1 * var(--start))); }
-        }
-
         /* Testimonials marquee */
         .kaps-marquee-mask {
           -webkit-mask-image: linear-gradient(to right, transparent, black 6%, black 94%, transparent);
@@ -2542,50 +2495,124 @@ function InvoiceRow({
   );
 }
 
-/* ===== Bento orbit ===== */
+/* ===== Billing journey ===== */
 
-function OrbitVisual() {
-  // Each node gets its OWN ring (no two share a radius) and every node spins at
-  // a different speed. Because the rings are spaced a full node-width apart,
-  // even when two nodes line up at the same angle their bubbles never touch —
-  // so independent speeds can never cause an overlap or cut-through.
-  const orbiters = [
-    { Icon: Briefcase, label: 'Services', g: 'from-sky-400 to-indigo-500', radius: 44, start: 30, dur: 22 },
-    { Icon: Truck, label: 'Logistics', g: 'from-fuchsia-400 to-pink-500', radius: 72, start: 150, dur: 30 },
-    { Icon: Store, label: 'Retail', g: 'from-orange-400 to-rose-500', radius: 100, start: 260, dur: 38 },
-    { Icon: Factory, label: 'Manufacturing', g: 'from-emerald-400 to-teal-500', radius: 128, start: 70, dur: 26 },
-    { Icon: ShoppingCart, label: 'E-commerce', g: 'from-amber-400 to-orange-500', radius: 156, start: 200, dur: 34 }
-  ];
-  const rings = [312, 256, 200, 144, 88];
+function JourneyStep({
+  number,
+  eyebrow,
+  title,
+  description,
+  visual,
+  last = false,
+}: {
+  number: string;
+  eyebrow: string;
+  title: string;
+  description: string;
+  visual: React.ReactNode;
+  last?: boolean;
+}) {
+  const dividerClass = {
+    '01': 'border-b md:border-r xl:border-b-0',
+    '02': 'border-b xl:border-r xl:border-b-0',
+    '03': 'border-b md:border-b-0 md:border-r',
+    '04': '',
+  }[number] || '';
+
   return (
-    <div className="relative w-full h-[350px] flex items-center justify-center">
-      {rings.map((d, i) => (
-        <div
-          key={d}
-          className={`absolute rounded-full border ${i % 2 === 1 ? 'border-dashed' : ''} border-slate-200 dark:border-white/[0.07]`}
-          style={{ height: d, width: d }}
-        />
-      ))}
-
-      {orbiters.map((o, i) => (
-        <div
-          key={i}
-          className={`kaps-orbiter absolute h-7 w-7 rounded-full bg-gradient-to-br ${o.g} ring-2 ring-white dark:ring-[#0a0a26] flex items-center justify-center text-white`}
-          style={{ '--radius': `${o.radius}px`, '--start': `${o.start}deg`, '--dur': `${o.dur}s` } as React.CSSProperties}
-          title={o.label}
-          aria-label={o.label}
-        >
-          <o.Icon className="h-3.5 w-3.5" strokeWidth={2.4} />
-        </div>
-      ))}
-
-      <div className="relative">
-        <div className="absolute -inset-3 rounded-full bg-violet-500/30 blur-xl" />
-        <div className="relative h-14 w-14 rounded-full bg-gradient-to-br from-violet-400 to-violet-700 ring-2 ring-white dark:ring-white/15 flex items-center justify-center shadow-[0_0_30px_-4px_rgba(139,92,246,0.7)]">
-          <span className="text-[11px] font-bold text-white">10K+</span>
-        </div>
-        <p className="absolute left-1/2 -translate-x-1/2 mt-2 text-[11px] text-slate-500 dark:text-white/60 whitespace-nowrap top-full">Businesses</p>
+    <article className={`group flex min-h-[390px] flex-col px-6 py-7 sm:px-7 ${last ? '' : dividerClass} border-slate-200 dark:border-white/10`}>
+      <div className="flex items-center justify-between">
+        <span className="font-mono text-[11px] text-slate-400 dark:text-white/35">{number} / 04</span>
+        <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-violet-600 dark:text-violet-300">{eyebrow}</span>
       </div>
+      <div className="flex h-[160px] items-center">{visual}</div>
+      <div className="mt-auto">
+        <h3 className="text-[17px] font-medium tracking-[-0.01em] text-slate-900 dark:text-white">{title}</h3>
+        <p className="mt-3 text-[12.5px] leading-5 text-slate-600 dark:text-white/50">{description}</p>
+      </div>
+    </article>
+  );
+}
+
+function CreateInvoiceVisual() {
+  return (
+    <div className="relative w-full pr-3">
+      <div className="absolute inset-x-3 top-2 h-[108px] rotate-2 rounded-lg border border-slate-200 bg-slate-100/70 dark:border-white/[0.07] dark:bg-white/[0.025]" />
+      <div className="relative rounded-lg border border-slate-200 bg-white p-3 shadow-[0_12px_30px_-22px_rgba(15,23,42,0.5)] transition-transform duration-300 group-hover:-translate-y-1 dark:border-white/10 dark:bg-white/[0.035]">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-2 dark:border-white/[0.07]">
+          <span className="font-mono text-[8.5px] text-slate-500 dark:text-white/45">INV/2026/0142</span>
+          <span className="text-[8px] font-semibold uppercase tracking-wider text-violet-600 dark:text-violet-300">Tax invoice</span>
+        </div>
+        <div className="mt-2.5 flex items-end justify-between">
+          <div>
+            <div className="h-1.5 w-16 rounded-full bg-slate-200 dark:bg-white/10" />
+            <div className="mt-1.5 h-1.5 w-11 rounded-full bg-slate-100 dark:bg-white/[0.06]" />
+          </div>
+          <span className="text-[14px] font-semibold tabular-nums text-slate-900 dark:text-white">₹48,380</span>
+        </div>
+        <div className="mt-3 flex gap-1.5">
+          <span className="rounded border border-slate-200 px-1.5 py-0.5 text-[7.5px] text-slate-500 dark:border-white/10 dark:text-white/45">CGST 9%</span>
+          <span className="rounded border border-slate-200 px-1.5 py-0.5 text-[7.5px] text-slate-500 dark:border-white/10 dark:text-white/45">SGST 9%</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CollectPaymentVisual() {
+  return (
+    <div className="flex w-full items-center gap-4">
+      <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white transition-transform duration-300 group-hover:-translate-y-1 dark:border-white/10 dark:bg-white/[0.035]">
+        <QrCode className="h-16 w-16 text-slate-900 dark:text-white" strokeWidth={1.35} />
+      </div>
+      <div className="min-w-0">
+        <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-slate-400 dark:text-white/35">Scan to pay</p>
+        <p className="mt-2 truncate font-mono text-[10px] text-slate-700 dark:text-white/65">billing@upi</p>
+        <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2 py-1 text-[8.5px] font-semibold text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-400/10 dark:text-emerald-300 dark:ring-emerald-400/20">
+          <CircleCheck className="h-3 w-3" /> Receipt ready
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function TrackPaymentVisual() {
+  const rows = [
+    { invoice: 'INV-142', status: 'Paid', tone: 'text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-400/10' },
+    { invoice: 'INV-143', status: 'Due in 5d', tone: 'text-amber-700 bg-amber-50 dark:text-amber-300 dark:bg-amber-400/10' },
+    { invoice: 'INV-139', status: 'Overdue', tone: 'text-rose-700 bg-rose-50 dark:text-rose-300 dark:bg-rose-400/10' },
+  ];
+  return (
+    <div className="w-full space-y-2">
+      {rows.map((row) => (
+        <div key={row.invoice} className="flex items-center justify-between border-b border-slate-200 pb-2 dark:border-white/[0.08]">
+          <span className="font-mono text-[9.5px] text-slate-600 dark:text-white/55">{row.invoice}</span>
+          <span className={`rounded px-2 py-1 text-[8px] font-semibold ${row.tone}`}>{row.status}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function FileReturnsVisual() {
+  const files = [
+    { type: 'JSON', name: 'GSTR-1' },
+    { type: 'XLSX', name: 'Sales register' },
+    { type: 'PDF', name: 'Invoice archive' },
+  ];
+  return (
+    <div className="w-full space-y-2">
+      {files.map((file, index) => (
+        <div
+          key={file.type}
+          className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white/60 px-3 py-2 transition-transform duration-300 group-hover:translate-x-1 dark:border-white/[0.08] dark:bg-white/[0.025]"
+          style={{ transitionDelay: `${index * 35}ms` }}
+        >
+          <span className="w-9 font-mono text-[8px] font-semibold text-violet-600 dark:text-violet-300">{file.type}</span>
+          <span className="flex-1 text-[9.5px] text-slate-600 dark:text-white/55">{file.name}</span>
+          <CircleCheck className="h-3.5 w-3.5 text-emerald-500" />
+        </div>
+      ))}
     </div>
   );
 }
