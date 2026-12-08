@@ -153,12 +153,21 @@ const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').
 // Names are often stored in CAPS ("SHREE"); greet in title case ("Shree").
 const firstNameOf = (fullName) => (String(fullName || '').trim().split(/\s+/)[0] || '').toLowerCase().replace(/^./, (c) => c.toUpperCase());
 
+/**
+ * Hidden inbox-preview line. Gmail and others show the first text in the email
+ * next to the subject; without this it reads "GSTInvoice Pro Hi Jay…". The
+ * trailing zero-width padding stops the body text from bleeding into it.
+ */
+const preheader = (text) =>
+  `<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#f4f3fb;opacity:0;">${esc(text)}${'&#847;&zwnj;&nbsp;'.repeat(60)}</div>`;
+
 function renderHtml({ firstName, companyName, canReply }) {
   const font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,Arial,sans-serif";
   const p = 'margin:0 0 16px;font-size:15.5px;line-height:1.7;color:#334155;';
   return `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Welcome to GSTInvoice Pro</title></head>
 <body style="margin:0;padding:0;background:#f4f3fb;">
+${preheader(`Your workspace for ${companyName} is all set ✨`)}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f3fb;padding:32px 12px;">
   <tr><td align="center">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;background:#ffffff;border-radius:16px;border:1px solid #e6e3f5;font-family:${font};">

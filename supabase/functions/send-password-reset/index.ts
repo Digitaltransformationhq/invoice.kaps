@@ -230,12 +230,21 @@ function escapeHtml(value) {
     .replace(/"/g, '&quot;');
 }
 
+/**
+ * Hidden inbox-preview line. Gmail and others show the first text in the email
+ * next to the subject; without this it reads "GSTInvoice Pro Hi Jay…". The
+ * trailing zero-width padding stops the body text from bleeding into it.
+ */
+const preheader = (text) =>
+  `<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#f4f3fb;opacity:0;">${escapeHtml(text)}${'&#847;&zwnj;&nbsp;'.repeat(60)}</div>`;
+
 function renderHtml(link) {
   const href = escapeHtml(link);
   const font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,Arial,sans-serif";
   return `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reset your password</title></head>
 <body style="margin:0;padding:0;background:#f4f3fb;">
+${preheader(`Choose a new password — this link works for ${LINK_LIFETIME_MINUTES} minutes.`)}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f3fb;margin:0;padding:32px 12px;">
   <tr><td align="center">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background:#ffffff;border-radius:14px;border:1px solid #e6e3f5;font-family:${font};">

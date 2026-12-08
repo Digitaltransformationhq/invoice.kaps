@@ -162,6 +162,20 @@ function story(v, html) {
   return `Thank you for choosing GSTInvoice Pro for ${b(v.companyName)}. Your first invoice is just a minute away, and we'll be cheering you on.`;
 }
 
+/**
+ * Hidden inbox-preview line. Gmail and others show the first text in the email
+ * next to the subject; without this it reads "GSTInvoice Pro Hi Jay…". The
+ * trailing zero-width padding stops the body text from bleeding into it.
+ */
+const preheader = (text) =>
+  `<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#f4f3fb;opacity:0;">${esc(text)}${'&#847;&zwnj;&nbsp;'.repeat(60)}</div>`;
+
+function previewFor(v) {
+  if (v.invoiceCount > 1) return `${fmtCount(v.invoiceCount)} invoices and counting — thank you for growing with us! 💜`;
+  if (v.invoiceCount === 1) return 'Your very first invoice — and many more to come! 💜';
+  return 'Your first invoice is just a minute away — we’re cheering you on! 💜';
+}
+
 function renderHtml(v) {
   const font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,Arial,sans-serif";
   const p = 'margin:0 0 16px;font-size:15.5px;line-height:1.7;color:#334155;';
@@ -171,6 +185,7 @@ function renderHtml(v) {
   return `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(subjectFor(v))}</title></head>
 <body style="margin:0;padding:0;background:#f4f3fb;">
+${preheader(previewFor(v))}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f3fb;padding:32px 12px;">
   <tr><td align="center">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;background:#ffffff;border-radius:16px;border:1px solid #e6e3f5;font-family:${font};">
@@ -364,7 +379,8 @@ Deno.serve(async (req) => {
       if (!owner) return json({ success: false, error: 'No owners found' });
       const view = await viewFor(supabaseUrl, admin, owner, Boolean(replyTo));
       const result = await send(to, view);
-      return json({ success: result.ok, renderedFor: { firstName: view.firstName, company: view.companyName, invoices: view.invoiceCount }, error: result.error });
+      const matched = Boolean(wanted) && String(owner.email).toLowerCase() === wanted;
+      return json({ success: result.ok, matched, renderedFor: { email: owner.email, firstName: view.firstName, company: view.companyName, invoices: view.invoiceCount }, error: result.error });
     }
 
     if (mode === 'send') {
