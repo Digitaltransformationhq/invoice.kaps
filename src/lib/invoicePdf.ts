@@ -50,17 +50,203 @@ const MM_PER_INCH = 25.4;
 const CSS_DPI = 96;
 
 /**
- * Rasterise each "page" element into a PDF, one copy per page.
+ * Render resolution. Each PDF page is a picture of the invoice, so this is what
+ * decides how far it can be zoomed before text goes soft: 4× CSS pixels is
+ * ~384 dpi on A4 — print-shop quality, crisp at several hundred percent zoom.
+ * (It used to be 2× JPEG, ~190 dpi with JPEG ringing round every glyph, which
+ * blurred as soon as anyone zoomed in.)
+ */
+const TARGET_SCALE = 4;
+/**
+ * Hard ceiling on one canvas's pixel count. iOS Safari refuses canvases above
+ * ~16.7M pixels and returns a blank one instead, so an unusually tall page
+ * steps the scale down rather than exporting white.
+ */
+const MAX_CANVAS_PIXELS = 16_000_000;
+
+/** How long to wait for a stylesheet the clone has to fetch itself. */
+const STYLESHEET_WAIT_MS = 5000;
+
+/**
+ * Make sure the document html2canvas renders from actually has the app's CSS.
  *
- * Each copy is cloned into an off-screen holder forced to the paper's pixel
- * width, so the export always matches the full desktop layout regardless of the
- * device's screen width — otherwise a phone captures the document at its narrow
- * on-screen size and the result comes out distorted.
+ * html2canvas copies the page into a hidden iframe and draws from THAT copy.
+ * `<style>` tags travel as text, but a `<link rel="stylesheet">` is just a URL
+ * the iframe must download again — and html2canvas only waits for fonts and
+ * images, never stylesheets. In dev Vite injects CSS as `<style>` so it always
+ * works; the production build serves `/assets/index-*.css` via `<link>`, so on
+ * a slow network, a cold cache or the installed app the copy was often drawn
+ * before its CSS arrived: a bare, unstyled "Bill of Supply" with a page-sized
+ * QR code.
+ *
+ * The fix removes the network from the picture: every linked sheet is swapped
+ * for an inline `<style>` holding the rules this page has already parsed. A
+ * sheet whose rules can't be read (cross-origin) is left as a link and waited
+ * on instead.
+ */
+async function inlineStylesheets(clonedDoc: Document): Promise<void> {
+  const loaded = new Map<string, CSSStyleSheet>();
+  for (const sheet of Array.from(document.styleSheets)) {
+    if (sheet.href) loaded.set(sheet.href, sheet);
+  }
+
+  const links = Array.from(
+    clonedDoc.querySelectorAll<HTMLLinkElement>('link[rel~="stylesheet"]'),
+  );
+  const pending: Promise<void>[] = [];
+
+  for (const link of links) {
+    const source = loaded.get(link.href);
+    let cssText: string | null = null;
+    if (source) {
+      try {
+        cssText = Array.from(source.cssRules, (rule) => rule.cssText).join('\n');
+      } catch {
+        cssText = null; // cross-origin sheet — rules aren't readable
+      }
+    }
+
+    if (cssText !== null) {
+      const style = clonedDoc.createElement('style');
+      if (link.media) style.media = link.media;
+      style.textContent = cssText;
+      link.replaceWith(style);
+      continue;
+    }
+
+    if (!link.sheet) {
+      pending.push(
+        new Promise<void>((resolve) => {
+          const done = () => resolve();
+          link.addEventListener('load', done, { once: true });
+          link.addEventListener('error', done, { once: true });
+          setTimeout(done, STYLESHEET_WAIT_MS);
+        }),
+      );
+    }
+  }
+
+  await Promise.all(pending);
+  if (clonedDoc.fonts?.ready) await clonedDoc.fonts.ready;
+}
+
+/**
+ * Clone one page into an off-screen holder forced to the paper's pixel width.
+ *
+ * The export must always match the full desktop layout regardless of the
+ * device's screen width — otherwise a phone captures the document at its
+ * narrow on-screen size and the result comes out distorted.
+ */
+function mountPageClone(page: HTMLElement, paper: InvoicePaper, renderWidthPx: number) {
+  const holder = document.createElement('div');
+  holder.style.cssText = `position:fixed;left:-10000px;top:0;width:${renderWidthPx}px;background:#ffffff;z-index:-1;`;
+  const clone = page.cloneNode(true) as HTMLElement;
+  clone.style.width = `${renderWidthPx}px`;
+  clone.style.maxWidth = 'none';
+  clone.style.margin = '0';
+  // Render with the paper padding scale rather than the screen one. Without
+  // this the copy lays out tall and narrow, and fitting it to the sheet shrinks
+  // it to ~80% width with wide empty margins. The rules are keyed on a class
+  // (not `@media print`) precisely so they can be applied here.
+  if (paper.compact) clone.classList.add('print-compact');
+  // `printFit` may have left an inline fit-to-sheet zoom on the source page,
+  // and `usePreviewFit` leaves a scale transform plus the negative margins that
+  // collapse its layout box. cloneNode copies all of it — a preview scaled to
+  // 0.4 for a phone would export at 0.4, a quarter-size document in the corner
+  // of the sheet. This export does its own fitting at the full paper width, so
+  // both have to go. The negative margins are covered by `margin = '0'` above.
+  clone.style.zoom = '1';
+  clone.style.transform = 'none';
+  holder.appendChild(clone);
+  document.body.appendChild(holder);
+  return { holder, clone, remove: () => holder.remove() };
+}
+
+/**
+ * Fit a copy of `wPx` × `hPx` onto the paper. On continuous paper each copy
+ * gets its own page height; a sheet keeps its fixed size and the copy is fitted
+ * inside it, preserving aspect ratio.
+ */
+function fitToPaper(paper: InvoicePaper, wPx: number, hPx: number) {
+  const contentWmm = paper.widthMm - paper.marginMm * 2;
+  if (paper.heightMm !== 'auto') {
+    const maxH = paper.heightMm - paper.marginMm * 2;
+    let w = contentWmm;
+    let h = (hPx * w) / wPx;
+    if (h > maxH) {
+      h = maxH;
+      w = (wPx * h) / hPx;
+    }
+    return { pageW: paper.widthMm, pageH: paper.heightMm, w, h };
+  }
+  const w = contentWmm;
+  const h = (hPx * w) / wPx;
+  // jsPDF flips a page whose height is under its width when the orientation is
+  // portrait, which would lay a very short receipt on its side.
+  const pageH = Math.max(h + paper.marginMm * 2, paper.widthMm + 1);
+  return { pageW: paper.widthMm, pageH, w, h };
+}
+
+/**
+ * Build the PDF for the given "page" elements, one copy per PDF page.
+ *
+ * The primary path writes a VECTOR PDF — real text and lines, sharp at any
+ * zoom, selectable, built on the device with no network (see vectorPdf.ts).
+ * If that throws for any reason the image-based renderer is used instead, so
+ * the user always gets a PDF.
  */
 export async function generateInvoicePdfBlob(
   pages: HTMLElement[],
   paper: InvoicePaper = A4_PAPER,
 ): Promise<Blob> {
+  try {
+    return await generateVectorPdfBlob(pages, paper);
+  } catch (err) {
+    console.warn('Vector PDF failed, falling back to image PDF', err);
+    return generateRasterPdfBlob(pages, paper);
+  }
+}
+
+async function generateVectorPdfBlob(pages: HTMLElement[], paper: InvoicePaper): Promise<Blob> {
+  const [{ jsPDF }, { drawElementAsVector }] = await Promise.all([
+    import('jspdf'),
+    import('./vectorPdf'),
+  ]);
+  if (!pages.length) throw new Error('Nothing to render');
+  if (document.fonts?.ready) await document.fonts.ready;
+
+  const renderWidthPx = Math.round((paper.widthMm / MM_PER_INCH) * CSS_DPI);
+  let pdf: InstanceType<typeof jsPDF> | null = null;
+
+  for (const page of pages) {
+    const { clone, remove } = mountPageClone(page, paper, renderWidthPx);
+    try {
+      const r = clone.getBoundingClientRect();
+      const wPx = r.width || renderWidthPx;
+      const hPx = Math.max(r.height, clone.scrollHeight, 1);
+      const { pageW, pageH, w } = fitToPaper(paper, wPx, hPx);
+      if (!pdf) {
+        pdf = new jsPDF({ compress: true, unit: 'mm', format: [pageW, pageH], orientation: 'portrait' });
+      } else {
+        pdf.addPage([pageW, pageH], 'portrait');
+      }
+      await drawElementAsVector(pdf, clone, {
+        originX: r.left,
+        originY: r.top,
+        offsetXmm: (pageW - w) / 2,
+        offsetYmm: paper.marginMm,
+        k: w / wPx,
+      });
+    } finally {
+      remove();
+    }
+  }
+
+  return pdf!.output('blob');
+}
+
+/** The image-based renderer — kept as the fallback for the vector path. */
+async function generateRasterPdfBlob(pages: HTMLElement[], paper: InvoicePaper): Promise<Blob> {
   // html2canvas-pro (not the original html2canvas) because this app uses
   // Tailwind v4, whose CSS uses oklch()/color-mix() colours that the original
   // html2canvas can't parse — it throws and no PDF is produced.
@@ -76,47 +262,29 @@ export async function generateInvoicePdfBlob(
   const shots: Array<{ data: string; wPx: number; hPx: number }> = [];
 
   for (const page of pages) {
-    const holder = document.createElement('div');
-    holder.style.cssText = `position:fixed;left:-10000px;top:0;width:${renderWidthPx}px;background:#ffffff;z-index:-1;`;
-    const clone = page.cloneNode(true) as HTMLElement;
-    clone.style.width = `${renderWidthPx}px`;
-    clone.style.maxWidth = 'none';
-    clone.style.margin = '0';
-    // Render with the paper padding scale rather than the screen one. Without
-    // this the copy rasterises tall and narrow, and fitting it to the sheet
-    // below shrinks it to ~80% width with wide empty margins. The rules are
-    // keyed on a class (not `@media print`) precisely so they can be applied
-    // here.
-    if (paper.compact) clone.classList.add('print-compact');
-    // `printFit` may have left an inline fit-to-sheet zoom on the source page,
-    // and `usePreviewFit` leaves a scale transform plus the negative margins
-    // that collapse its layout box. cloneNode copies all of it, and
-    // html2canvas honours a transform — a preview scaled to 0.4 for a phone
-    // would rasterise at 0.4 and the PDF would come out a quarter-size image
-    // in the corner of the sheet. This render does its own fitting at the full
-    // paper width, so both have to go. The negative margins are already
-    // covered by the `margin = '0'` above.
-    clone.style.zoom = '1';
-    clone.style.transform = 'none';
-    holder.appendChild(clone);
-    document.body.appendChild(holder);
-
+    const { clone, remove } = mountPageClone(page, paper, renderWidthPx);
     try {
+      const heightPx = Math.max(clone.scrollHeight, clone.offsetHeight, 1);
+      const scale = Math.max(
+        1,
+        Math.min(TARGET_SCALE, Math.sqrt(MAX_CANVAS_PIXELS / (renderWidthPx * heightPx))),
+      );
       const canvas = await html2canvas(clone, {
-        scale: 2,
+        scale,
         useCORS: true,
         backgroundColor: '#ffffff',
         width: renderWidthPx,
         windowWidth: renderWidthPx,
         logging: false,
+        onclone: inlineStylesheets,
       });
-      shots.push({
-        data: canvas.toDataURL('image/jpeg', 0.95),
-        wPx: canvas.width,
-        hPx: canvas.height,
-      });
+      // PNG, not JPEG: JPEG smears the hard black-on-white edges of text.
+      shots.push({ data: canvas.toDataURL('image/png'), wPx: canvas.width, hPx: canvas.height });
+      // Free the bitmap now — several 4× pages at once can exhaust a phone.
+      canvas.width = 0;
+      canvas.height = 0;
     } finally {
-      document.body.removeChild(holder);
+      remove();
     }
   }
 
@@ -124,40 +292,18 @@ export async function generateInvoicePdfBlob(
     throw new Error('Nothing to render');
   }
 
-  const contentWmm = paper.widthMm - paper.marginMm * 2;
-
-  // On continuous paper each copy gets its own page height. A sheet keeps the
-  // fixed size and the copy is fitted inside it, preserving aspect ratio.
-  const sizeOf = (shot: { wPx: number; hPx: number }) => {
-    if (paper.heightMm !== 'auto') {
-      const maxH = paper.heightMm - paper.marginMm * 2;
-      let w = contentWmm;
-      let h = (shot.hPx * w) / shot.wPx;
-      if (h > maxH) {
-        h = maxH;
-        w = (shot.wPx * h) / shot.hPx;
-      }
-      return { pageW: paper.widthMm, pageH: paper.heightMm, w, h };
-    }
-    const w = contentWmm;
-    const h = (shot.hPx * w) / shot.wPx;
-    // jsPDF flips a page whose height is under its width when the orientation
-    // is portrait, which would lay a very short receipt on its side.
-    const pageH = Math.max(h + paper.marginMm * 2, paper.widthMm + 1);
-    return { pageW: paper.widthMm, pageH, w, h };
-  };
-
-  const first = sizeOf(shots[0]);
+  const first = fitToPaper(paper, shots[0].wPx, shots[0].hPx);
   const pdf = new jsPDF({
+    compress: true,
     unit: 'mm',
     format: [first.pageW, first.pageH],
     orientation: 'portrait',
   });
 
   shots.forEach((shot, index) => {
-    const { pageW, pageH, w, h } = sizeOf(shot);
+    const { pageW, pageH, w, h } = fitToPaper(paper, shot.wPx, shot.hPx);
     if (index > 0) pdf.addPage([pageW, pageH], 'portrait');
-    pdf.addImage(shot.data, 'JPEG', (pageW - w) / 2, paper.marginMm, w, h);
+    pdf.addImage(shot.data, 'PNG', (pageW - w) / 2, paper.marginMm, w, h, undefined, 'FAST');
   });
 
   return pdf.output('blob');
