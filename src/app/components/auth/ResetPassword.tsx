@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { ArrowRight, CircleCheck, Eye, EyeOff, Lock, Receipt, TriangleAlert } from 'lucide-react';
+import { ArrowRight, CircleCheck, Eye, EyeOff, Lock, TriangleAlert } from 'lucide-react';
+import { BrandMark } from '../brand/BrandLogo';
 import { toast } from 'sonner';
 import { useAuth } from '../../../contexts/AuthContext';
 import { supabase } from '../../../lib/supabase';
@@ -154,9 +155,7 @@ export function ResetPassword() {
         <div className="rounded-[15px] bg-white dark:bg-[#0a0a26]/95 backdrop-blur overflow-hidden">
           <div className="px-6 pt-7 pb-4 border-b border-slate-200 dark:border-white/[0.08]">
             <div className="flex items-center gap-2.5">
-              <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-violet-500 to-violet-700 flex items-center justify-center">
-                <Receipt className="w-4 h-4 text-white" strokeWidth={2.25} />
-              </div>
+              <BrandMark className="h-8 w-8 shrink-0" />
               <h1 className="text-[16px] font-medium tracking-tight text-slate-900 dark:text-white">
                 {stage === 'done' ? 'Password updated' : 'Choose a new password'}
               </h1>
