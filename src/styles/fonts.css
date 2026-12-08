@@ -3,3 +3,11 @@
 * {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
+
+/* A print format that sets its own typeface on the page (Tally: Arial, the
+ * thermal receipt: Courier New) must keep it all the way down. Without this the
+ * `*` rule above re-applies Inter to every child element and the page's font
+ * never shows. Other formats don't carry the class, so they stay on Inter. */
+.invoice-own-font * {
+  font-family: inherit;
+}

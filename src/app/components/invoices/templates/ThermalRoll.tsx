@@ -36,7 +36,7 @@ export function ThermalRoll({ doc, copyLabel, className = '' }: InvoiceTemplateP
 
   return (
     <div
-      className={`${PAGE_CLASS_ROLL} text-black px-2 py-3 text-[9px] leading-tight ${className}`}
+      className={`${PAGE_CLASS_ROLL} invoice-own-font text-black px-2 py-3 text-[9px] leading-tight ${className}`}
       style={{ fontFamily: "'Courier New', Courier, monospace" }}
     >
       {/* ---- Store identity ---- */}

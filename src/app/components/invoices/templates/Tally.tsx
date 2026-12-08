@@ -46,7 +46,7 @@ export function Tally({ doc, copyLabel, className = '' }: InvoiceTemplateProps) 
     qty > 0 ? `${qty.toFixed(2)}${unit ? ` ${unit}` : ''}` : '';
 
   return (
-    <div className={`${PAGE_CLASS} text-black ${className}`} style={{ fontFamily: 'Arial, sans-serif' }}>
+    <div className={`${PAGE_CLASS} invoice-own-font text-black ${className}`} style={{ fontFamily: 'Arial, sans-serif' }}>
       {/* Title sits outside the box, as Tally prints it */}
       <div className="pt-3 pb-1.5 text-center">
         <h1 className="text-[13px] font-bold">{doc.titleCase}</h1>
