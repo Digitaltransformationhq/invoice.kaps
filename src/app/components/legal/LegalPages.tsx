@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
+import { BrandLockup } from '../brand/BrandLogo';
 import { Link } from 'react-router';
-import { ArrowLeft, Receipt } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 
 // Public pages Google Play links to: the privacy policy and the account-deletion
 // instructions. Both must load without signing in, on the same domain the app uses.
@@ -15,13 +16,8 @@ function LegalLayout({ title, children }: { title: string; children: ReactNode }
     <div className="min-h-screen bg-white dark:bg-[#07071c] text-slate-800 dark:text-white/80">
       <header className="border-b border-slate-200 dark:border-white/[0.08]">
         <div className="max-w-3xl mx-auto px-5 h-16 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2.5">
-            <span className="h-8 w-8 rounded-lg bg-gradient-to-br from-violet-500 to-violet-700 flex items-center justify-center">
-              <Receipt className="w-4 h-4 text-white" strokeWidth={2.25} />
-            </span>
-            <span className="text-[16px] font-medium tracking-tight text-slate-900 dark:text-white">
-              GSTInvoice<span className="text-violet-600 dark:text-violet-300"> Pro</span>
-            </span>
+          <Link to="/" className="flex items-center" aria-label="GSTInvoice Pro home">
+            <BrandLockup className="h-10 w-auto" />
           </Link>
           <Link to="/" className="inline-flex items-center gap-1.5 text-[13px] text-slate-600 dark:text-white/60 hover:text-slate-900 dark:hover:text-white">
             <ArrowLeft className="w-4 h-4" /> Home

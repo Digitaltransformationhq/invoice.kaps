@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download, X, Share, Plus } from 'lucide-react';
+import { X, Share, Plus } from 'lucide-react';
 
 // The event Chrome/Edge/Android fire when the app meets install criteria.
 interface BeforeInstallPromptEvent extends Event {
@@ -80,9 +80,7 @@ export function InstallPrompt() {
     <div className="fixed inset-x-0 bottom-0 z-[60] flex justify-center px-3 pb-[calc(env(safe-area-inset-bottom)+12px)] pointer-events-none">
       <div className="pointer-events-auto w-full max-w-md rounded-2xl border border-violet-400/30 bg-[#0f1424]/95 backdrop-blur-xl shadow-[0_10px_40px_-10px_rgba(139,92,246,0.6)] text-white">
         <div className="flex items-start gap-3 p-3.5">
-          <div className="h-11 w-11 shrink-0 rounded-xl bg-gradient-to-br from-violet-500 to-violet-700 flex items-center justify-center shadow-[0_0_18px_rgba(139,92,246,0.5)]">
-            <Download className="h-5 w-5 text-white" />
-          </div>
+          <img src="/icons/icon-192.png" alt="" className="h-11 w-11 shrink-0 rounded-xl shadow-[0_0_18px_rgba(139,92,246,0.5)]" />
           <div className="min-w-0 flex-1">
             <p className="text-[14px] font-semibold leading-tight">Install GSTInvoice Pro</p>
             <p className="mt-0.5 text-[12px] text-white/60 leading-snug">

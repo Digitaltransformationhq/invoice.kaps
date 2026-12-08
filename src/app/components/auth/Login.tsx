@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { BrandLockup } from '../brand/BrandLogo';
 import { useNavigate, Link, useSearchParams } from 'react-router';
 import { useAuth } from '../../../contexts/AuthContext';
 import { Lock, Mail, FileText, Shield, Users } from 'lucide-react';
@@ -42,11 +43,8 @@ export function Login() {
       {/* Left Side - Branding */}
       <div className="hidden lg:flex bg-primary text-white p-12 flex-col justify-between">
         <div>
-          <div className="flex items-center gap-2 mb-12">
-            <div className="w-10 h-10 bg-white/10 rounded flex items-center justify-center">
-              <FileText className="w-6 h-6 text-white" />
-            </div>
-            <span className="text-2xl font-semibold">GSTInvoice Pro</span>
+          <div className="mb-12">
+            <BrandLockup tone="paper" className="h-12 w-auto" />
           </div>
           <h1 className="text-4xl font-semibold mb-6 leading-tight">
             Professional GST invoicing for Indian businesses
@@ -82,12 +80,7 @@ export function Login() {
       <div className="flex items-center justify-center p-8 bg-background">
         <div className="w-full max-w-md">
           <div className="lg:hidden mb-8">
-            <div className="flex items-center gap-2">
-              <div className="w-10 h-10 bg-primary rounded flex items-center justify-center">
-                <FileText className="w-6 h-6 text-white" />
-              </div>
-              <span className="text-2xl font-semibold">GSTInvoice Pro</span>
-            </div>
+            <BrandLockup className="h-12 w-auto" />
           </div>
 
           <div className="mb-8">

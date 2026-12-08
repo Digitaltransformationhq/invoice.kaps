@@ -3,7 +3,7 @@
  * stale build. Vite fingerprints asset filenames, so hashed assets are safe to
  * cache immutably; HTML/navigations always go network-first so a new deploy is
  * picked up as soon as the device is online. */
-const VERSION = 'v1';
+const VERSION = 'v2'; // v2: new official logo + icons
 const SHELL_CACHE = `gip-shell-${VERSION}`;
 const ASSET_CACHE = `gip-assets-${VERSION}`;
 const OFFLINE_URL = '/index.html';

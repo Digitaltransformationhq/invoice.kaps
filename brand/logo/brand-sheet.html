@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GSTInvoice Pro — Logo guidelines</title>
+<style>
+@font-face { font-family: 'Bricolage Grotesque'; font-weight: 800; src: url('bricolage-grotesque-latin-800-normal.woff2') format('woff2'); }
+:root { --violet:#7C3AED; --deep:#4C1D95; --orange:#FF7A1A; --navy:#1F1B47; --lilac:#F1EDFD; --ink:#16132F; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: 'Segoe UI Variable Text', system-ui, sans-serif; color: var(--navy); background: #ECEEF1; }
+.page { max-width: 1180px; margin: 0 auto; padding: 56px 32px 80px; }
+h1, h2, .big { font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; letter-spacing: -0.025em; }
+h1 { font-size: 46px; margin: 0 0 6px; }
+h2 { font-size: 24px; margin: 56px 0 16px; }
+p.lead { font-size: 17px; color: #4A4766; max-width: 760px; line-height: 1.6; margin: 0; }
+.grid { display: grid; gap: 16px; }
+.g2 { grid-template-columns: 1fr 1fr; } .g3 { grid-template-columns: repeat(3, 1fr); } .g4 { grid-template-columns: repeat(4, 1fr); } .g6 { grid-template-columns: repeat(6, 1fr); }
+.card { background: #fff; border-radius: 18px; padding: 28px; display: flex; align-items: center; justify-content: center; min-height: 220px; position: relative; }
+.card img { max-width: 100%; max-height: 220px; }
+.card.dark { background: var(--ink); } .card.lilac { background: var(--lilac); } .card.navy { background: var(--navy); } .card.violet { background: var(--violet); }
+.tag { position: absolute; left: 16px; bottom: 12px; font-size: 12px; color: #77748F; }
+.card.dark .tag, .card.navy .tag, .card.violet .tag { color: #B9B4DA; }
+.hero { background: #fff; border-radius: 24px; padding: 64px; display: grid; grid-template-columns: 1fr 1.1fr; gap: 48px; align-items: center; margin-top: 32px; }
+.hero img { width: 100%; }
+.story li { margin: 0 0 12px; line-height: 1.55; font-size: 15px; }
+.story b { color: var(--violet); }
+.sw { border-radius: 16px; height: 130px; padding: 16px; display: flex; flex-direction: column; justify-content: flex-end; font-size: 13px; font-weight: 600; }
+.sw span { font-weight: 400; opacity: .85; font-family: ui-monospace, monospace; }
+.sizes { display: flex; align-items: flex-end; gap: 28px; }
+.sizes figure { margin: 0; text-align: center; font-size: 12px; color: #77748F; }
+.sizes img { display: block; margin: 0 auto 8px; image-rendering: auto; }
+.rules li { line-height: 1.7; font-size: 15px; }
+.cs { position: relative; display: inline-block; padding: 44px; border: 1.5px dashed #C9C2EE; border-radius: 6px; }
+.cs::after { content: 'clear space = width of one strip (x)'; position: absolute; left: 0; right: 0; bottom: -26px; font-size: 12px; text-align: center; color: #77748F; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>GSTInvoice<span style="color:var(--violet)"> Pro</span> · logo</h1>
+  <p class="lead">One strip of invoice paper, torn from the pad and folded into a G. The orange bar and the 45° slant turn it into a ₹. Every angle in the mark is 45°, and every strip is one width (x).</p>
+
+  <div class="hero">
+    <img src="gstinvoicepro-mark-slab.svg" alt="GSTInvoice Pro slab mark">
+    <ol class="story">
+      <li><b>G for GST.</b> A single paper strip folded four times at 45°. The two shades are the front and back of the same sheet.</li>
+      <li><b>Torn receipt.</b> The top strip ends in a torn edge, like a bill just ripped from the pad.</li>
+      <li><b>Hidden rupee.</b> The top strip, the orange bar and the 45° slant together read as ₹.</li>
+      <li><b>Layered paper.</b> The bar lies on top of the G and the slant tucks under it, so it's one physical object, not stickers.</li>
+      <li><b>Built for motion.</b> The slab version is the 3D or hero form. The flat version is for UI, print and small sizes.</li>
+    </ol>
+  </div>
+
+  <h2>Lockups</h2>
+  <div class="grid g2">
+    <div class="card"><img src="gstinvoicepro-lockup-horizontal.svg" alt=""><span class="tag">Primary · horizontal</span></div>
+    <div class="card dark"><img src="gstinvoicepro-lockup-horizontal-dark.svg" alt=""><span class="tag">Horizontal · dark backgrounds</span></div>
+    <div class="card lilac"><img src="gstinvoicepro-lockup-stacked.svg" alt="" style="max-height:260px"><span class="tag">Stacked</span></div>
+    <div class="card"><img src="gstinvoicepro-wordmark.svg" alt="" style="max-width:80%"><span class="tag">Wordmark only</span></div>
+  </div>
+
+  <h2>Mark variants</h2>
+  <div class="grid g4">
+    <div class="card"><img src="gstinvoicepro-mark.svg" alt="" style="max-height:170px"><span class="tag">Flat · default</span></div>
+    <div class="card dark"><img src="gstinvoicepro-mark-dark-bg.svg" alt="" style="max-height:170px"><span class="tag">Dark backgrounds</span></div>
+    <div class="card"><img src="gstinvoicepro-mark-mono-navy.svg" alt="" style="max-height:170px"><span class="tag">One colour · stamps, fax, print</span></div>
+    <div class="card navy"><img src="gstinvoicepro-mark-mono-white.svg" alt="" style="max-height:170px"><span class="tag">Reversed</span></div>
+  </div>
+
+  <h2>App icon</h2>
+  <div class="grid g3">
+    <div class="card lilac"><img src="gstinvoicepro-app-icon.svg" alt="" style="max-height:180px"><span class="tag">iOS, Android, desktop</span></div>
+    <div class="card lilac"><img src="gstinvoicepro-app-icon-maskable.svg" alt="" style="max-height:180px;border-radius:50%"><span class="tag">PWA maskable (safe zone)</span></div>
+    <div class="card"><div class="sizes">
+      <figure><img src="png/mark-16.png" width="16" height="16" alt="">16</figure>
+      <figure><img src="png/mark-32.png" width="32" height="32" alt="">32</figure>
+      <figure><img src="png/app-icon-48.png" width="48" height="48" alt="">48</figure>
+      <figure><img src="png/app-icon-180.png" width="90" height="90" alt="">180</figure>
+    </div><span class="tag">Favicon and small sizes</span></div>
+  </div>
+
+  <h2>Colour</h2>
+  <div class="grid g6">
+    <div class="sw" style="background:#7C3AED;color:#fff">Paper violet<span>#7C3AED</span></div>
+    <div class="sw" style="background:#4C1D95;color:#fff">Fold violet<span>#4C1D95</span></div>
+    <div class="sw" style="background:#FF7A1A;color:#2B1200">Rupee orange<span>#FF7A1A</span></div>
+    <div class="sw" style="background:#C2410C;color:#fff">Orange shade<span>#C2410C</span></div>
+    <div class="sw" style="background:#1F1B47;color:#fff">Ledger navy<span>#1F1B47</span></div>
+    <div class="sw" style="background:#F1EDFD;color:#1F1B47">Lilac paper<span>#F1EDFD</span></div>
+  </div>
+
+  <h2>Using it right</h2>
+  <div class="grid g2">
+    <div class="card" style="justify-content:flex-start"><div class="cs"><img src="gstinvoicepro-mark.svg" alt="" style="height:150px;display:block"></div></div>
+    <div class="card" style="align-items:flex-start;justify-content:flex-start"><ul class="rules">
+      <li>Keep clear space of at least one strip width (x) on every side.</li>
+      <li>Minimum size: mark 16 px, horizontal lockup 120 px wide.</li>
+      <li>Use the flat mark in the UI. Keep the slab for hero, video and 3D.</li>
+      <li>Never rotate, recolour, outline, add gradients or move the orange bar.</li>
+      <li>On photos or busy backgrounds, use the app-icon tile or the reversed mark.</li>
+      <li>The wordmark is Bricolage Grotesque ExtraBold, converted to outlines. Don't retype it.</li>
+    </ul></div>
+  </div>
+</div>
+</body>
+</html>

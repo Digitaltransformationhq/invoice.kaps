@@ -52,6 +52,7 @@ import {
 } from '../../lib/mpin';
 import { TOAST_MOBILE_OFFSET } from '../../lib/safeArea';
 import { saveSignupCompanyLogo } from '../../lib/authToken';
+import { BrandLockup, BrandMark } from './brand/BrandLogo';
 
 type Theme = 'dark' | 'light';
 const THEME_KEY = 'kaps-landing-theme';
@@ -804,13 +805,9 @@ export function LandingPage() {
         <header className="kaps-safe-top kaps-safe-x sticky top-0 z-40">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
             <nav className="flex items-center justify-between gap-2 rounded-full border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/[0.04] backdrop-blur-xl pl-3 pr-1.5 sm:pl-4 sm:pr-2 py-1.5 shadow-[0_4px_24px_-6px_rgba(15,23,42,0.10)] dark:shadow-[0_4px_24px_-6px_rgba(0,0,0,0.55)]">
-              <a href="#" className="flex items-center gap-2.5 shrink-0">
-                <div className="relative h-7 w-7 rounded-lg bg-gradient-to-br from-violet-500 to-violet-700 flex items-center justify-center shadow-[0_0_18px_rgba(139,92,246,0.45)]">
-                  <Receipt className="h-3.5 w-3.5 text-white" strokeWidth={2.25} />
-                </div>
-                <span className="hidden sm:inline text-[15px] font-medium tracking-tight text-slate-900 dark:text-white">
-                  GSTInvoice<span className="text-violet-600 dark:text-violet-300"> Pro</span>
-                </span>
+              <a href="#" className="flex items-center shrink-0" aria-label="GSTInvoice Pro home">
+                <BrandMark className="h-8 w-8 sm:hidden" />
+                <BrandLockup className="hidden sm:block h-9 w-auto" />
               </a>
 
               <div className="hidden md:flex items-center gap-0.5">
@@ -964,9 +961,7 @@ export function LandingPage() {
                   {/* ===== Sidebar ===== */}
                   <aside className="hidden md:flex w-[200px] lg:w-[220px] flex-col bg-[#0F1A33] border-r border-white/[0.06]">
                     <div className="px-4 py-4 border-b border-white/[0.06] flex items-center gap-2">
-                      <div className="h-7 w-7 rounded-md bg-gradient-to-br from-violet-500 to-violet-700 flex items-center justify-center shadow-[0_0_15px_rgba(139,92,246,0.4)]">
-                        <Receipt className="h-3.5 w-3.5 text-white" strokeWidth={2.25} />
-                      </div>
+                      <BrandMark tone="dark" className="h-7 w-7 shrink-0" />
                       <div className="leading-tight">
                         <div className="text-[12px] font-semibold text-white">GSTInvoice</div>
                         <div className="text-[9px] text-violet-300/80 font-medium tracking-wider uppercase">Pro</div>
@@ -1254,13 +1249,8 @@ export function LandingPage() {
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="grid grid-cols-1 md:grid-cols-12 gap-10">
               <div className="md:col-span-5">
-                <a href="#" className="flex items-center gap-2.5">
-                  <div className="relative h-8 w-8 rounded-lg bg-gradient-to-br from-violet-500 to-violet-700 flex items-center justify-center shadow-[0_0_22px_rgba(139,92,246,0.45)]">
-                    <Receipt className="h-4 w-4 text-white" strokeWidth={2.25} />
-                  </div>
-                  <span className="text-[17px] font-medium tracking-tight text-slate-900 dark:text-white">
-                    GSTInvoice<span className="text-violet-600 dark:text-violet-300"> Pro</span>
-                  </span>
+                <a href="#" className="inline-flex items-center" aria-label="GSTInvoice Pro home">
+                  <BrandLockup className="h-11 w-auto" />
                 </a>
                 <p className="mt-5 text-[13px] text-slate-600 dark:text-white/55 leading-relaxed max-w-sm">
                   The modern billing stack for Indian businesses — from your first GST invoice to your hundred-thousandth.
@@ -1334,9 +1324,7 @@ export function LandingPage() {
                     <X className="w-4 h-4" />
                   </button>
                   <div className="flex items-center gap-2.5">
-                    <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-violet-500 to-violet-700 flex items-center justify-center">
-                      <Receipt className="w-4 h-4 text-white" strokeWidth={2.25} />
-                    </div>
+                    <BrandMark className="h-8 w-8 shrink-0" />
                     <h3 className="text-[16px] font-medium tracking-tight text-slate-900 dark:text-white">
                       {loginRole !== 'user'
                         ? 'Auditor sign-in'
@@ -1956,9 +1944,7 @@ export function LandingPage() {
                     <X className="w-4 h-4" />
                   </button>
                   <div className="flex items-center gap-2.5">
-                    <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-violet-500 to-violet-700 flex items-center justify-center">
-                      <Receipt className="w-4 h-4 text-white" strokeWidth={2.25} />
-                    </div>
+                    <BrandMark className="h-8 w-8 shrink-0" />
                     <h3 className="text-[16px] font-medium tracking-tight text-slate-900 dark:text-white">Create your workspace</h3>
                   </div>
                   <p className="text-[13px] text-slate-600 dark:text-white/55 mt-2.5">
