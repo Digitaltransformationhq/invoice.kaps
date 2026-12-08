@@ -47,7 +47,7 @@
       <script>
         (function () {
           var el = document.getElementById('gip-splash'), started = performance.now(), done = false;
-          var LOOP = 1500, BUILT = 0.72 * LOOP, FADE = 0.84 * LOOP; // must match logo-loader.css keyframes
+          var LOOP = 1500, BUILT = 0.72 * LOOP, FADE = 0.82 * LOOP; // must match logo-loader.css keyframes
           window.__gipSplashDone = function () {
             if (done || !el) return;
             done = true;
@@ -61,6 +61,17 @@
               setTimeout(function () { el.remove(); }, 380);
             }, wait);
           };
+          // Safety net: release as soon as anything renders into #root, even if main.tsx
+          // never calls __gipSplashDone (e.g. an older cached bundle), so it can't loop forever.
+          var root = document.getElementById('root');
+          if (root && window.MutationObserver) {
+            var mo = new MutationObserver(function () {
+              if (!root.childElementCount) return;
+              mo.disconnect();
+              requestAnimationFrame(function () { requestAnimationFrame(window.__gipSplashDone); });
+            });
+            mo.observe(root, { childList: true });
+          }
         })();
       </script>
       <script type="module" src="/src/main.tsx"></script>
