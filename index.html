@@ -23,10 +23,25 @@
       <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
 
       <style>html, body { height: 100%; margin: 0; } #root { height: 100%; }</style>
+      <!-- Brand loader: boot splash below + <LogoLoader /> in the app -->
+      <link rel="stylesheet" href="/brand/logo-loader.css?v=1" />
     </head>
 
     <body>
-      <div id="root"></div>
+      <!-- React replaces this splash as soon as the app mounts -->
+      <div id="root"><div class="gip-boot" role="status" aria-label="Loading GSTInvoice Pro">
+        <svg class="gip-loader" viewBox="40 48 528 528" width="88" height="88" aria-hidden="true">
+          <defs><clipPath id="gip-boot-under"><rect x="0" y="448" width="640" height="200" /></clipPath></defs>
+          <g class="gip-all">
+            <g clip-path="url(#gip-boot-under)"><g class="gip-p gip-slant"><path class="gip-o" d="M280 448L400 448L512 560L392 560Z" /><path class="gip-os" d="M280 448L400 448L416 464L296 464Z" /></g></g>
+            <path class="gip-p gip-left" d="M64 64L160 160L160 352L64 448Z" />
+            <path class="gip-p gip-right" d="M352 240L448 240L448 448L352 352Z" />
+            <path class="gip-p gip-top" d="M64 64L412 64L390 82L410 100L386 122L406 142L392 160L160 160Z" />
+            <path class="gip-p gip-bottom" d="M64 448L160 352L352 352L448 448Z" />
+            <g class="gip-p gip-bar"><path class="gip-bs" d="M352 304L448 304L448 322L352 322Z" /><path class="gip-o" d="M256 208L544 208L544 304L256 304Z" /></g>
+          </g>
+        </svg>
+      </div></div>
       <script type="module" src="/src/main.tsx"></script>
     </body>
   </html>

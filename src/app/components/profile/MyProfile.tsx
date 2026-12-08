@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { PageLoader } from '../brand/LogoLoader';
 import { Link, useNavigate } from 'react-router';
 import { Mail, Phone, MapPin, Save, Camera, Building2, Upload, ShieldCheck, Edit3, AlertTriangle, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -281,12 +282,7 @@ export function MyProfile() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center min-h-[320px]">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-violet-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-sm text-muted-foreground">Loading profile…</p>
-        </div>
-      </div>
+      <PageLoader label="Loading profile…" />
     );
   }
 

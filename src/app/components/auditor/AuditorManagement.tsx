@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PageLoader } from '../brand/LogoLoader';
 import type { FormEvent } from 'react';
 import { Plus, Trash2, Eye, EyeOff, CheckSquare, Square, Shield, Edit, X, ChevronDown, ChevronUp } from 'lucide-react';
 import { toast } from 'sonner';
@@ -211,12 +212,7 @@ export function AuditorManagement() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[320px]">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-violet-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-sm text-muted-foreground">Loading auditors…</p>
-        </div>
-      </div>
+      <PageLoader label="Loading auditors…" />
     );
   }
 

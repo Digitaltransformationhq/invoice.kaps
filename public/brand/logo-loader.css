@@ -1,0 +1,41 @@
+/* GSTInvoice Pro logo loader: the origami G folds together, the ₹ bar and slant arrive, then it all resets.
+   This is a faster loop of the brand intro animation, with no wordmark.
+   Loaded globally from index.html (bump its ?v= when this file changes: the service worker caches CSS by URL), so the boot splash (before React) and <LogoLoader /> share it. */
+.gip-loader {
+  --gip-front: #7C3AED; --gip-back: #4C1D95; --gip-shade: #361070; --gip-orange: #FF7A1A; --gip-orange-shade: #C2410C;
+  --gip-loop: 1.5s;
+  display: block; overflow: visible;
+}
+.dark .gip-loader, .gip-loader.gip-on-dark {
+  --gip-front: #A78BFA; --gip-back: #6D28D9; --gip-shade: #4C1D95; --gip-orange: #FF8A2A;
+}
+.gip-loader .gip-all { transform-box: view-box; transform-origin: 50% 50%; animation: gip-all var(--gip-loop) infinite; }
+.gip-loader .gip-p { transform-box: fill-box; animation-duration: var(--gip-loop); animation-iteration-count: infinite; }
+.gip-loader .gip-top    { fill: var(--gip-front); transform-origin: 100% 50%; animation-name: gip-top; }
+.gip-loader .gip-left   { fill: var(--gip-back);  transform-origin: 50% 0%;   animation-name: gip-left; }
+.gip-loader .gip-bottom { fill: var(--gip-front); transform-origin: 0% 50%;   animation-name: gip-bottom; }
+.gip-loader .gip-right  { fill: var(--gip-back);  transform-origin: 50% 100%; animation-name: gip-right; }
+.gip-loader .gip-bar    { animation-name: gip-bar; }
+.gip-loader .gip-slant  { animation-name: gip-slant; }
+.gip-loader .gip-o  { fill: var(--gip-orange); }
+.gip-loader .gip-os { fill: var(--gip-orange-shade); }
+.gip-loader .gip-bs { fill: var(--gip-shade); }
+
+/* timeline (1.5 s): strip 0–12% · left 10–24% · bottom 22–36% · right 34–46% · bar 44–58% · slant 56–68% · hold · fade 84–98% */
+@keyframes gip-top    { 0% { transform: scaleX(0); animation-timing-function: cubic-bezier(.16,.84,.3,1); } 12%, 100% { transform: scaleX(1); } }
+@keyframes gip-left   { 0%, 10% { transform: scaleY(0); animation-timing-function: cubic-bezier(.3,.7,.3,1); } 24%, 100% { transform: scaleY(1); } }
+@keyframes gip-bottom { 0%, 22% { transform: scaleX(0); animation-timing-function: cubic-bezier(.3,.7,.3,1); } 36%, 100% { transform: scaleX(1); } }
+@keyframes gip-right  { 0%, 34% { transform: scaleY(0); animation-timing-function: cubic-bezier(.3,.7,.3,1); } 46%, 100% { transform: scaleY(1); } }
+@keyframes gip-bar    { 0%, 44% { transform: translateX(300px); opacity: 0; animation-timing-function: cubic-bezier(.2,1.25,.4,1); } 46% { opacity: 1; } 58%, 100% { transform: translateX(0); opacity: 1; } }
+@keyframes gip-slant  { 0%, 56% { transform: translate(-130px, -130px); animation-timing-function: cubic-bezier(.2,.8,.3,1); } 68%, 100% { transform: translate(0, 0); } }
+@keyframes gip-all    { 0%, 84% { opacity: 1; transform: scale(1); } 98%, 100% { opacity: 0; transform: scale(.94); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .gip-loader .gip-p { animation: none; }
+  .gip-loader .gip-all { animation: gip-breathe 1.6s ease-in-out infinite; }
+  @keyframes gip-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+}
+
+/* boot splash shown inside #root until React mounts */
+.gip-boot { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #FFFFFF; }
+@media (prefers-color-scheme: dark) { .gip-boot { background: #07071C; } .gip-boot .gip-loader { --gip-front: #A78BFA; --gip-back: #6D28D9; --gip-shade: #4C1D95; --gip-orange: #FF8A2A; } }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PageLoader } from '../brand/LogoLoader';
 import { Building2, Lock, FileText, IndianRupee, Upload, Stamp, PenTool, Landmark, Shield, Receipt, Percent, QrCode } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -531,12 +532,7 @@ export function Settings() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center min-h-[320px]">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-violet-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-sm text-muted-foreground">Loading settings…</p>
-        </div>
-      </div>
+      <PageLoader label="Loading settings…" />
     );
   }
 
