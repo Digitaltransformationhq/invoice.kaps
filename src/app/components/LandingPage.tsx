@@ -53,6 +53,7 @@ import {
 import { TOAST_MOBILE_OFFSET } from '../../lib/safeArea';
 import { saveSignupCompanyLogo } from '../../lib/authToken';
 import { BrandLockup, BrandMark } from './brand/BrandLogo';
+import { requestWelcomeEmail } from '../../lib/welcomeEmail';
 
 type Theme = 'dark' | 'light';
 const THEME_KEY = 'kaps-landing-theme';
@@ -765,6 +766,9 @@ export function LandingPage() {
       markReturningUser();
       rememberEmail(signupData.email);
       if (data.session) {
+        // Signed in straight away (email confirmation off): welcome them now.
+        // Otherwise it goes out on their first sign-in.
+        requestWelcomeEmail(data.user.id);
         const saved = await saveMpin(signupData.mpin);
         if (!saved.success) {
           setPendingMpin(signupData.email, signupData.mpin);

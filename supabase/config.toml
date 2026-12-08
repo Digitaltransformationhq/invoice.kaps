@@ -24,3 +24,13 @@ verify_jwt = false
 # The function resolves the caller's own session through /auth/v1/user and
 # deletes only that owner's company and login, so the gateway check is off.
 verify_jwt = false
+
+[functions.send-welcome-email]
+# Called by the app with the user's own session; the function resolves the
+# caller through /auth/v1/user and only ever mails that user, once.
+verify_jwt = false
+
+[functions.send-appreciation-email]
+# Admin-only one-off mailing. Not called by the app: every request must carry
+# the EMAIL_ADMIN_TOKEN secret in an x-admin-token header.
+verify_jwt = false

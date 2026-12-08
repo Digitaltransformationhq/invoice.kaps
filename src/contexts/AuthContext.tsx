@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, ReactNode } from 'react
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { clearLegacyMpinVault, isValidMpin, isValidMpinEntry } from '../lib/mpin';
 import { applyPendingCompanyLogo, slimOversizedSession } from '../lib/authToken';
+import { requestWelcomeEmail } from '../lib/welcomeEmail';
 
 interface User {
   id: string;
@@ -433,6 +434,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!profile.company_gstin) {
       repairCompanyGstin(nextUser);
     }
+
+    // New owners get a welcome email on their first sign-in (the server skips
+    // everyone who already had one or joined before it existed).
+    const { data: { session: welcomeSession } } = await supabase.auth.getSession();
+    requestWelcomeEmail(welcomeSession?.user.id);
 
     return { success: true };
   };
