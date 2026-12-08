@@ -7,6 +7,7 @@ import { getGstinStateName, normalizeIndianState } from '../../../lib/gstin';
 import { sendInvoiceEmail } from '../../../lib/emailInvoice';
 import { useTaxpayerType } from '../../../lib/useTaxpayerType';
 import { usePdfActions } from '../../../lib/usePdfActions';
+import { pdfFileName } from '../../../lib/invoicePdf';
 import { usePreviewFit } from '../../../lib/usePreviewFit';
 
 interface LineItem {
@@ -81,7 +82,7 @@ export function CreditNotePreview({
 
   const [isSendingMail, setIsSendingMail] = useState(false);
   const { printAreaRef, isExporting, handlePrint, handleDownloadPdf } = usePdfActions(
-    () => `${noteNumber || 'note'}.pdf`
+    () => pdfFileName(noteNumber || 'note', customer?.companyName)
   );
 
   // Scale each copy to the modal's real width; see usePreviewFit.

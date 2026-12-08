@@ -4,6 +4,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { supabase } from '../../../lib/supabase';
 import { getGstinStateName, normalizeIndianState } from '../../../lib/gstin';
 import { usePdfActions } from '../../../lib/usePdfActions';
+import { pdfFileName } from '../../../lib/invoicePdf';
 import { CHALLAN_COPIES, challanPurposeMeta } from '../../../lib/deliveryChallans';
 import { usePreviewFit } from '../../../lib/usePreviewFit';
 
@@ -87,7 +88,7 @@ export function DeliveryChallanPreview({
   });
 
   const { printAreaRef, isExporting, handlePrint, handleDownloadPdf } = usePdfActions(
-    () => `${challanNumber || 'challan'}.pdf`
+    () => pdfFileName(challanNumber || 'challan', consignee?.name)
   );
 
 

@@ -8,6 +8,33 @@
 // real PDF attaches. jspdf/html2canvas are heavy, so they are imported lazily
 // only when a share/download is triggered.
 
+/** Placeholder buyer names the previews use when no customer is chosen. */
+const NO_CLIENT = /^(customer not selected|customer)$/i;
+
+/**
+ * The file name every downloaded or shared PDF gets:
+ * "<document number> - <client name>.pdf",
+ * e.g. "INV-18 - Courtyard Trilogy.pdf". Characters that Windows, Android or
+ * iOS refuse in a file name are dropped; spaces are kept so it reads naturally
+ * in WhatsApp and the Downloads folder.
+ */
+export function pdfFileName(documentNumber: string, clientName?: string | null): string {
+  const clean = (value?: string | null) =>
+    (value || '')
+      // "INV/2026/07" → "INV-2026-07", "M/s." → "M-s." — slashes would make folders.
+      .replace(/\s*[\\/]\s*/g, '-')
+      .replace(/[:*?"<>|\u0000-\u001f]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/^\.+|\.+$/g, '');
+  const client = clean(clientName);
+  const parts = [
+    clean(documentNumber) || 'document',
+    client && !NO_CLIENT.test(client) ? client.slice(0, 80).trim() : '',
+  ].filter(Boolean);
+  return `${parts.join(' - ')}.pdf`;
+}
+
 export function canSharePdfFile(): boolean {
   try {
     if (typeof navigator === 'undefined' || !navigator.canShare) return false;

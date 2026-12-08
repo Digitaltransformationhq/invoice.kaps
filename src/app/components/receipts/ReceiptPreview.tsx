@@ -7,6 +7,7 @@ import { getGstinStateName } from '../../../lib/gstin';
 import { sendInvoiceEmail } from '../../../lib/emailInvoice';
 import { useTaxpayerType } from '../../../lib/useTaxpayerType';
 import { usePdfActions } from '../../../lib/usePdfActions';
+import { pdfFileName } from '../../../lib/invoicePdf';
 import { usePreviewFit } from '../../../lib/usePreviewFit';
 
 interface Customer {
@@ -71,7 +72,7 @@ export function ReceiptPreview({
 
   const [isSendingMail, setIsSendingMail] = useState(false);
   const { printAreaRef, isExporting, handlePrint, handleDownloadPdf } = usePdfActions(
-    () => `${receiptNumber || 'receipt'}.pdf`
+    () => pdfFileName(receiptNumber || 'receipt', customer?.companyName)
   );
 
   // Scale each copy to the modal's real width; see usePreviewFit.

@@ -5,7 +5,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { supabase } from '../../../lib/supabase';
 import { getGstinStateName, normalizeIndianState } from '../../../lib/gstin';
 import { useTaxpayerType } from '../../../lib/useTaxpayerType';
-import { generateInvoicePdfBlob, printPdfBlob } from '../../../lib/invoicePdf';
+import { generateInvoicePdfBlob, pdfFileName, printPdfBlob } from '../../../lib/invoicePdf';
 import { buildInvoiceDocument } from '../../../lib/invoiceDocument';
 import { DEFAULT_INVOICE_TEMPLATE_ID, INVOICE_TEMPLATES, getInvoiceTemplate } from '../../../lib/invoiceTemplates';
 
@@ -278,8 +278,8 @@ export function InvoicePreview({
     return party ? `${titled(rank)} — ${titled(party)}` : titled(rank);
   };
 
-  const pdfFileName = (suffix = '') =>
-    `${displayInvoiceNumber || 'invoice'}${suffix}.pdf`.replace(/[^\w.-]+/g, '-');
+  // "INV-18 - Courtyard Trilogy.pdf" — number first, then who it is for.
+  const invoiceFileName = () => pdfFileName(displayInvoiceNumber || 'invoice', buyerName);
 
   // The PDF the send sheet pre-builds, or a fresh one. Print and Download go
   // through here rather than window.print() on the live DOM: jsPDF fits each
@@ -345,11 +345,11 @@ export function InvoicePreview({
     if (how === 'opened') toast.info('Opened the invoice PDF in a new tab — print it from there.');
   };
 
-  // Downloading copies one at a time would otherwise write INV-001.pdf three
-  // times over; name each after the copy it holds.
-  const saveToDisk = (blob: Blob, copyIndex: number | null) => {
-    const suffix = copyIndex === null ? '' : `-${shortCopyLabel(doc.copies[copyIndex]).replace(/\s*—\s*/g, '-')}`;
-    downloadFile(new File([blob], pdfFileName(suffix), { type: 'application/pdf' }));
+  // Every download — the full set or a single copy — carries the same
+  // "<number> - <client>.pdf" name. Saving two copies of one invoice is left to
+  // the browser/OS, which appends "(1)" rather than overwriting.
+  const saveToDisk = (blob: Blob) => {
+    downloadFile(new File([blob], invoiceFileName(), { type: 'application/pdf' }));
   };
 
   /**
@@ -363,7 +363,7 @@ export function InvoicePreview({
   const runOnCopies = async (action: 'print' | 'download', copyIndex: number | null) => {
     const use = async (blob: Blob) => {
       if (action === 'print') await sendToPrinter(blob);
-      else saveToDisk(blob, copyIndex);
+      else saveToDisk(blob);
     };
 
     if (copyIndex === null) {
@@ -424,7 +424,7 @@ export function InvoicePreview({
       setIsSharing(false);
     }
     if (!blob) return null;
-    return new File([blob], pdfFileName(), { type: 'application/pdf' });
+    return new File([blob], invoiceFileName(), { type: 'application/pdf' });
   };
 
   const handleWhatsAppInvoice = async () => {

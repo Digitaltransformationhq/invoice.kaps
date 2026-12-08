@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { useAuth } from '../../../contexts/AuthContext';
 import { supabase } from '../../../lib/supabase';
 import { getGstinStateName, normalizeIndianState } from '../../../lib/gstin';
-import { generateInvoicePdfBlob, printPdfBlob, sharePdf } from '../../../lib/invoicePdf';
+import { generateInvoicePdfBlob, pdfFileName, printPdfBlob, sharePdf } from '../../../lib/invoicePdf';
 import { buildInvoiceDocument, formatInvoiceCurrency, formatInvoiceDate } from '../../../lib/invoiceDocument';
 import type { InvoiceCompanyDetails, InvoiceLineItem } from '../../../lib/invoiceDocument';
 import { INVOICE_TEMPLATES, getInvoiceTemplate } from '../../../lib/invoiceTemplates';
@@ -166,7 +166,7 @@ export function QuotationPreview({ open, onClose, number, date, validUntil, cust
     setBusy(true);
     try { await fn(await buildPdf()); } catch { toast.error('Could not prepare the quotation PDF.'); } finally { setBusy(false); }
   };
-  const fileName = `${number || 'quotation'}.pdf`.replace(/[^\w.-]+/g, '-');
+  const fileName = pdfFileName(number || 'quotation', customer.name);
   const message = `Quotation ${number} from ${doc.company.name} for Rs. ${formatInvoiceCurrency(doc.totals.grandTotal)}.${validUntil ? ` Valid until ${formatInvoiceDate(validUntil)}.` : ''}`;
 
   return (
