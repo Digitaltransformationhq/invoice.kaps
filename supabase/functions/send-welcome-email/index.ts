@@ -88,11 +88,70 @@ async function sesSend({ region, accessKeyId, secretAccessKey, body }) {
 }
 
 // ---------------------------------------------------------------------------
+// Delivery — Resend when RESEND_API_KEY is set (or EMAIL_PROVIDER=resend),
+// otherwise AWS SES. Switching providers is a secrets change, not a deploy.
+// The FROM domain must be verified with whichever provider sends.
+// ---------------------------------------------------------------------------
+
+function emailProvider() {
+  const forced = (Deno.env.get('EMAIL_PROVIDER') || '').trim().toLowerCase();
+  if (forced === 'resend' || forced === 'ses') return forced;
+  return Deno.env.get('RESEND_API_KEY') ? 'resend' : 'ses';
+}
+
+function emailConfigured() {
+  return emailProvider() === 'resend'
+    ? Boolean(Deno.env.get('RESEND_API_KEY'))
+    : Boolean(Deno.env.get('AWS_ACCESS_KEY_ID') && Deno.env.get('AWS_SECRET_ACCESS_KEY'));
+}
+
+/** { from: 'Name <a@b>', to: string | string[], subject, html, text?, replyTo? } → { ok, id?, error? } */
+async function deliverEmail({ from, to, subject, html, text, replyTo }) {
+  const toList = Array.isArray(to) ? to : [to];
+  if (emailProvider() === 'resend') {
+    const key = Deno.env.get('RESEND_API_KEY');
+    if (!key) return { ok: false, error: 'RESEND_API_KEY is not set' };
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from,
+        to: toList,
+        subject,
+        html,
+        ...(text ? { text } : {}),
+        ...(replyTo ? { reply_to: replyTo } : {}),
+      }),
+    });
+    let result = null;
+    try { result = await response.json(); } catch { result = null; }
+    if (response.ok) return { ok: true, id: result?.id };
+    return { ok: false, status: response.status, error: `${result?.name || 'ResendError'}: ${result?.message || `HTTP ${response.status}`}` };
+  }
+
+  const accessKeyId = Deno.env.get('AWS_ACCESS_KEY_ID');
+  const secretAccessKey = Deno.env.get('AWS_SECRET_ACCESS_KEY');
+  const region = Deno.env.get('AWS_REGION') || 'ap-south-1';
+  if (!accessKeyId || !secretAccessKey) return { ok: false, error: 'AWS SES credentials are not set' };
+  const body = JSON.stringify({
+    FromEmailAddress: from,
+    Destination: { ToAddresses: toList },
+    ...(replyTo ? { ReplyToAddresses: [replyTo] } : {}),
+    Content: { Simple: {
+      Subject: { Data: subject, Charset: 'UTF-8' },
+      Body: { Html: { Data: html, Charset: 'UTF-8' }, ...(text ? { Text: { Data: text, Charset: 'UTF-8' } } : {}) },
+    } },
+  });
+  return sesSend({ region, accessKeyId, secretAccessKey, body });
+}
+
+// ---------------------------------------------------------------------------
 // Email content — kept short and warm on purpose.
 // ---------------------------------------------------------------------------
 
 const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const firstNameOf = (fullName) => (String(fullName || '').trim().split(/\s+/)[0] || '').replace(/^./, (c) => c.toUpperCase());
+// Names are often stored in CAPS ("SHREE"); greet in title case ("Shree").
+const firstNameOf = (fullName) => (String(fullName || '').trim().split(/\s+/)[0] || '').toLowerCase().replace(/^./, (c) => c.toUpperCase());
 
 function renderHtml({ firstName, companyName, canReply }) {
   const font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,Arial,sans-serif";
@@ -160,15 +219,12 @@ Deno.serve(async (req) => {
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || Deno.env.get('SERVICE_ROLE_KEY');
-  const accessKeyId = Deno.env.get('AWS_ACCESS_KEY_ID');
-  const secretAccessKey = Deno.env.get('AWS_SECRET_ACCESS_KEY');
-  const region = Deno.env.get('AWS_REGION') || 'ap-south-1';
   const senderEmail = Deno.env.get('WELCOME_FROM_EMAIL') || Deno.env.get('PASSWORD_RESET_FROM_EMAIL') || Deno.env.get('INVOICE_FROM_EMAIL');
   const senderName = Deno.env.get('WELCOME_FROM_NAME') || 'GSTInvoice Pro';
   const replyTo = (Deno.env.get('SUPPORT_REPLY_TO') || '').trim();
   const since = Date.parse(Deno.env.get('WELCOME_EMAIL_SINCE') || DEFAULT_SINCE);
 
-  if (!supabaseUrl || !serviceKey || !accessKeyId || !secretAccessKey || !senderEmail) {
+  if (!supabaseUrl || !serviceKey || !emailConfigured() || !senderEmail) {
     console.error('send-welcome-email: missing configuration');
     return json({ success: false, error: 'Welcome email is not configured on the server.' });
   }
@@ -187,17 +243,13 @@ Deno.serve(async (req) => {
     const testTo = String(payload.testTo || '').trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(testTo)) return json({ success: false, error: 'Give a valid "testTo"' }, 400);
     const view = { firstName: firstNameOf(payload.firstName || 'Friend'), companyName: payload.companyName || 'Your Company', canReply: Boolean(replyTo) };
-    const result = await sesSend({
-      region, accessKeyId, secretAccessKey,
-      body: JSON.stringify({
-        FromEmailAddress: `${senderName} <${senderEmail}>`,
-        Destination: { ToAddresses: [testTo] },
-        ...(replyTo ? { ReplyToAddresses: [replyTo] } : {}),
-        Content: { Simple: {
-          Subject: { Data: `Welcome aboard, ${view.firstName} 🎉`, Charset: 'UTF-8' },
-          Body: { Html: { Data: renderHtml(view), Charset: 'UTF-8' }, Text: { Data: renderText(view), Charset: 'UTF-8' } },
-        } },
-      }),
+    const result = await deliverEmail({
+      from: `${senderName} <${senderEmail}>`,
+      to: testTo,
+      replyTo: replyTo || undefined,
+      subject: `Welcome aboard, ${view.firstName} 🎉`,
+      html: renderHtml(view),
+      text: renderText(view),
     });
     return json({ success: result.ok, test: true, error: result.error });
   }
@@ -246,20 +298,16 @@ Deno.serve(async (req) => {
     return json({ success: false, error: 'Could not record the welcome email' });
   }
 
-  const body = JSON.stringify({
-    FromEmailAddress: `${senderName} <${senderEmail}>`,
-    Destination: { ToAddresses: [to] },
-    ...(replyTo ? { ReplyToAddresses: [replyTo] } : {}),
-    Content: {
-      Simple: {
-        Subject: { Data: `Welcome aboard, ${view.firstName || 'friend'} 🎉`, Charset: 'UTF-8' },
-        Body: { Html: { Data: renderHtml(view), Charset: 'UTF-8' }, Text: { Data: renderText(view), Charset: 'UTF-8' } },
-      },
-    },
+  const sent = await deliverEmail({
+    from: `${senderName} <${senderEmail}>`,
+    to,
+    replyTo: replyTo || undefined,
+    subject: `Welcome aboard, ${view.firstName || 'friend'} 🎉`,
+    html: renderHtml(view),
+    text: renderText(view),
   });
-  const sent = await sesSend({ region, accessKeyId, secretAccessKey, body });
   if (!sent.ok) {
-    console.error('send-welcome-email: SES failed', sent.error);
+    console.error('send-welcome-email: delivery failed', sent.error);
     await stamp(null);
     return json({ success: false, error: 'Could not send the welcome email' });
   }

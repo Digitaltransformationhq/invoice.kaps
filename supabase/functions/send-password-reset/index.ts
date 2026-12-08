@@ -150,6 +150,74 @@ async function signSesRequest({ region, body, accessKeyId, secretAccessKey }) {
   };
 }
 
+/** SES via the signer above, in the { ok, id?, error? } shape deliverEmail returns. */
+async function sesSend({ region, accessKeyId, secretAccessKey, body }) {
+  const signed = await signSesRequest({ region, body, accessKeyId, secretAccessKey });
+  const response = await fetch(signed.url, { method: 'POST', headers: signed.headers, body });
+  let result = null;
+  try { result = await response.json(); } catch { result = null; }
+  if (response.ok) return { ok: true, id: result?.MessageId };
+  return { ok: false, status: response.status, error: `${result?.__type || result?.code || `HTTP ${response.status}`}: ${result?.message || result?.Message || ''}` };
+}
+
+// ---------------------------------------------------------------------------
+// Delivery — Resend when RESEND_API_KEY is set (or EMAIL_PROVIDER=resend),
+// otherwise AWS SES. Switching providers is a secrets change, not a deploy.
+// The FROM domain must be verified with whichever provider sends.
+// ---------------------------------------------------------------------------
+
+function emailProvider() {
+  const forced = (Deno.env.get('EMAIL_PROVIDER') || '').trim().toLowerCase();
+  if (forced === 'resend' || forced === 'ses') return forced;
+  return Deno.env.get('RESEND_API_KEY') ? 'resend' : 'ses';
+}
+
+function emailConfigured() {
+  return emailProvider() === 'resend'
+    ? Boolean(Deno.env.get('RESEND_API_KEY'))
+    : Boolean(Deno.env.get('AWS_ACCESS_KEY_ID') && Deno.env.get('AWS_SECRET_ACCESS_KEY'));
+}
+
+/** { from: 'Name <a@b>', to: string | string[], subject, html, text?, replyTo? } → { ok, id?, error? } */
+async function deliverEmail({ from, to, subject, html, text, replyTo }) {
+  const toList = Array.isArray(to) ? to : [to];
+  if (emailProvider() === 'resend') {
+    const key = Deno.env.get('RESEND_API_KEY');
+    if (!key) return { ok: false, error: 'RESEND_API_KEY is not set' };
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from,
+        to: toList,
+        subject,
+        html,
+        ...(text ? { text } : {}),
+        ...(replyTo ? { reply_to: replyTo } : {}),
+      }),
+    });
+    let result = null;
+    try { result = await response.json(); } catch { result = null; }
+    if (response.ok) return { ok: true, id: result?.id };
+    return { ok: false, status: response.status, error: `${result?.name || 'ResendError'}: ${result?.message || `HTTP ${response.status}`}` };
+  }
+
+  const accessKeyId = Deno.env.get('AWS_ACCESS_KEY_ID');
+  const secretAccessKey = Deno.env.get('AWS_SECRET_ACCESS_KEY');
+  const region = Deno.env.get('AWS_REGION') || 'ap-south-1';
+  if (!accessKeyId || !secretAccessKey) return { ok: false, error: 'AWS SES credentials are not set' };
+  const body = JSON.stringify({
+    FromEmailAddress: from,
+    Destination: { ToAddresses: toList },
+    ...(replyTo ? { ReplyToAddresses: [replyTo] } : {}),
+    Content: { Simple: {
+      Subject: { Data: subject, Charset: 'UTF-8' },
+      Body: { Html: { Data: html, Charset: 'UTF-8' }, ...(text ? { Text: { Data: text, Charset: 'UTF-8' } } : {}) },
+    } },
+  });
+  return sesSend({ region, accessKeyId, secretAccessKey, body });
+}
+
 // ---------------------------------------------------------------------------
 // Email content
 // ---------------------------------------------------------------------------
@@ -256,8 +324,9 @@ Deno.serve(async (req) => {
     Deno.env.get('PASSWORD_RESET_FROM_EMAIL') || Deno.env.get('INVOICE_FROM_EMAIL');
   const senderName = Deno.env.get('PASSWORD_RESET_FROM_NAME') || 'GSTInvoice Pro';
 
-  if (!supabaseUrl || !serviceKey || !accessKeyId || !secretAccessKey || !senderEmail) {
+  if (!supabaseUrl || !serviceKey || !emailConfigured() || !senderEmail) {
     console.error('send-password-reset: missing configuration', {
+      provider: emailProvider(),
       supabaseUrl: !!supabaseUrl,
       serviceKey: !!serviceKey,
       accessKeyId: !!accessKeyId,
@@ -358,49 +427,25 @@ Deno.serve(async (req) => {
   const link =
     `${redirectTo}?token_hash=${encodeURIComponent(tokenHash)}&type=recovery`;
 
-  const sesBody = JSON.stringify({
-    FromEmailAddress: `${senderName} <${senderEmail}>`,
-    Destination: { ToAddresses: [targetEmail] },
-    Content: {
-      Simple: {
-        Subject: { Data: 'Reset your GSTInvoice Pro password', Charset: 'UTF-8' },
-        Body: {
-          Html: { Data: renderHtml(link), Charset: 'UTF-8' },
-          Text: { Data: renderText(link), Charset: 'UTF-8' },
-        },
-      },
-    },
-  });
-
   try {
-    const signed = await signSesRequest({ region, body: sesBody, accessKeyId, secretAccessKey });
-    const response = await fetch(signed.url, {
-      method: 'POST',
-      headers: signed.headers,
-      body: sesBody,
+    const sent = await deliverEmail({
+      from: `${senderName} <${senderEmail}>`,
+      to: targetEmail,
+      subject: 'Reset your GSTInvoice Pro password',
+      html: renderHtml(link),
+      text: renderText(link),
     });
-
-    if (!response.ok) {
-      let result = null;
-      try {
-        result = await response.json();
-      } catch {
-        result = null;
-      }
-      const code = result?.__type || result?.code || `HTTP ${response.status}`;
-      const message = result?.message || result?.Message || '';
+    if (!sent.ok) {
       // Visible in Supabase → Edge Functions → send-password-reset → Logs.
-      // "Email address is not verified" here means SES is still in sandbox.
-      console.error('SES SendEmail failed:', code, message);
+      console.error(`${emailProvider()} send failed:`, sent.error);
       return json({
         success: false,
         error: 'We could not send the reset email right now. Try again in a few minutes.',
       });
     }
-
     return json({ success: true });
   } catch (error) {
-    console.error('SES SendEmail threw:', error);
+    console.error('send-password-reset delivery threw:', error);
     return json({
       success: false,
       error: 'We could not send the reset email right now. Try again in a few minutes.',

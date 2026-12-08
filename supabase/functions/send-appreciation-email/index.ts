@@ -78,11 +78,70 @@ async function sesSend({ region, accessKeyId, secretAccessKey, body }) {
 }
 
 // ---------------------------------------------------------------------------
+// Delivery — Resend when RESEND_API_KEY is set (or EMAIL_PROVIDER=resend),
+// otherwise AWS SES. Switching providers is a secrets change, not a deploy.
+// The FROM domain must be verified with whichever provider sends.
+// ---------------------------------------------------------------------------
+
+function emailProvider() {
+  const forced = (Deno.env.get('EMAIL_PROVIDER') || '').trim().toLowerCase();
+  if (forced === 'resend' || forced === 'ses') return forced;
+  return Deno.env.get('RESEND_API_KEY') ? 'resend' : 'ses';
+}
+
+function emailConfigured() {
+  return emailProvider() === 'resend'
+    ? Boolean(Deno.env.get('RESEND_API_KEY'))
+    : Boolean(Deno.env.get('AWS_ACCESS_KEY_ID') && Deno.env.get('AWS_SECRET_ACCESS_KEY'));
+}
+
+/** { from: 'Name <a@b>', to: string | string[], subject, html, text?, replyTo? } → { ok, id?, error? } */
+async function deliverEmail({ from, to, subject, html, text, replyTo }) {
+  const toList = Array.isArray(to) ? to : [to];
+  if (emailProvider() === 'resend') {
+    const key = Deno.env.get('RESEND_API_KEY');
+    if (!key) return { ok: false, error: 'RESEND_API_KEY is not set' };
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from,
+        to: toList,
+        subject,
+        html,
+        ...(text ? { text } : {}),
+        ...(replyTo ? { reply_to: replyTo } : {}),
+      }),
+    });
+    let result = null;
+    try { result = await response.json(); } catch { result = null; }
+    if (response.ok) return { ok: true, id: result?.id };
+    return { ok: false, status: response.status, error: `${result?.name || 'ResendError'}: ${result?.message || `HTTP ${response.status}`}` };
+  }
+
+  const accessKeyId = Deno.env.get('AWS_ACCESS_KEY_ID');
+  const secretAccessKey = Deno.env.get('AWS_SECRET_ACCESS_KEY');
+  const region = Deno.env.get('AWS_REGION') || 'ap-south-1';
+  if (!accessKeyId || !secretAccessKey) return { ok: false, error: 'AWS SES credentials are not set' };
+  const body = JSON.stringify({
+    FromEmailAddress: from,
+    Destination: { ToAddresses: toList },
+    ...(replyTo ? { ReplyToAddresses: [replyTo] } : {}),
+    Content: { Simple: {
+      Subject: { Data: subject, Charset: 'UTF-8' },
+      Body: { Html: { Data: html, Charset: 'UTF-8' }, ...(text ? { Text: { Data: text, Charset: 'UTF-8' } } : {}) },
+    } },
+  });
+  return sesSend({ region, accessKeyId, secretAccessKey, body });
+}
+
+// ---------------------------------------------------------------------------
 // Content — Option 2 "You've come a long way".
 // ---------------------------------------------------------------------------
 
 const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const firstNameOf = (fullName) => (String(fullName || '').trim().split(/\s+/)[0] || '').replace(/^./, (c) => c.toUpperCase());
+// Names are often stored in CAPS ("SHREE"); greet in title case ("Shree").
+const firstNameOf = (fullName) => (String(fullName || '').trim().split(/\s+/)[0] || '').toLowerCase().replace(/^./, (c) => c.toUpperCase());
 const fmtCount = (n) => Number(n).toLocaleString('en-IN');
 
 function subjectFor(v) {
@@ -217,13 +276,10 @@ Deno.serve(async (req) => {
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || Deno.env.get('SERVICE_ROLE_KEY');
-  const accessKeyId = Deno.env.get('AWS_ACCESS_KEY_ID');
-  const secretAccessKey = Deno.env.get('AWS_SECRET_ACCESS_KEY');
-  const region = Deno.env.get('AWS_REGION') || 'ap-south-1';
   const senderEmail = Deno.env.get('APPRECIATION_FROM_EMAIL') || Deno.env.get('PASSWORD_RESET_FROM_EMAIL') || Deno.env.get('INVOICE_FROM_EMAIL');
   const senderName = Deno.env.get('APPRECIATION_FROM_NAME') || 'GSTInvoice Pro';
   const replyTo = (Deno.env.get('SUPPORT_REPLY_TO') || '').trim();
-  if (!supabaseUrl || !serviceKey || !accessKeyId || !secretAccessKey || !senderEmail) {
+  if (!supabaseUrl || !serviceKey || !emailConfigured() || !senderEmail) {
     return json({ success: false, error: 'Not configured' });
   }
   const admin = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, 'Content-Type': 'application/json' };
@@ -235,18 +291,49 @@ Deno.serve(async (req) => {
   try { payload = await req.json(); } catch { payload = {}; }
   const mode = payload.mode;
 
-  const send = (to, view) => sesSend({
-    region, accessKeyId, secretAccessKey,
-    body: JSON.stringify({
-      FromEmailAddress: `${senderName} <${senderEmail}>`,
-      Destination: { ToAddresses: [to] },
-      ...(replyTo ? { ReplyToAddresses: [replyTo] } : {}),
-      Content: { Simple: {
-        Subject: { Data: subjectFor(view), Charset: 'UTF-8' },
-        Body: { Html: { Data: renderHtml(view), Charset: 'UTF-8' }, Text: { Data: renderText(view), Charset: 'UTF-8' } },
-      } },
-    }),
+  const send = (to, view) => deliverEmail({
+    from: `${senderName} <${senderEmail}>`,
+    to,
+    replyTo: replyTo || undefined,
+    subject: subjectFor(view),
+    html: renderHtml(view),
+    text: renderText(view),
   });
+
+  // { mode: 'resend-domain', domain?, create?, region?, verify? }
+  // Admin helper for setting up Resend with the key already stored in
+  // Supabase: lists the account's domains, optionally adds ours, returns the
+  // DNS records to publish, and can ask Resend to re-check them.
+  if (mode === 'resend-domain') {
+    const key = Deno.env.get('RESEND_API_KEY');
+    if (!key) return json({ success: false, error: 'RESEND_API_KEY is not set' });
+    const h = { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
+    const domainName = String(payload.domain || 'kapsca.in').toLowerCase();
+    const listRes = await fetch('https://api.resend.com/domains', { headers: h });
+    const listed = await listRes.json().catch(() => null);
+    if (!listRes.ok) return json({ success: false, step: 'list', status: listRes.status, error: listed });
+    let domain = (listed?.data || []).find((d) => d.name === domainName) || null;
+    if (!domain && payload.create) {
+      const createRes = await fetch('https://api.resend.com/domains', {
+        method: 'POST', headers: h, body: JSON.stringify({ name: domainName, region: payload.region || 'ap-northeast-1' }),
+      });
+      const created = await createRes.json().catch(() => null);
+      if (!createRes.ok) return json({ success: false, step: 'create', status: createRes.status, error: created });
+      domain = created;
+    }
+    if (domain && payload.verify) {
+      await fetch(`https://api.resend.com/domains/${domain.id}/verify`, { method: 'POST', headers: h });
+    }
+    if (domain) {
+      const getRes = await fetch(`https://api.resend.com/domains/${domain.id}`, { headers: h });
+      if (getRes.ok) domain = await getRes.json();
+    }
+    return json({
+      success: true,
+      domains: (listed?.data || []).map((d) => ({ name: d.name, status: d.status, region: d.region })),
+      domain: domain && { name: domain.name, status: domain.status, region: domain.region, records: domain.records },
+    });
+  }
 
   try {
     const owners = await listOwners(supabaseUrl, admin);

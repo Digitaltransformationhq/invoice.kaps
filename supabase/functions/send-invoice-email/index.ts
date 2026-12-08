@@ -132,6 +132,74 @@ async function signSesRequest({
   };
 }
 
+/** SES via the signer above, in the { ok, id?, error? } shape deliverEmail returns. */
+async function sesSend({ region, accessKeyId, secretAccessKey, body }) {
+  const signed = await signSesRequest({ region, body, accessKeyId, secretAccessKey });
+  const response = await fetch(signed.url, { method: 'POST', headers: signed.headers, body });
+  let result = null;
+  try { result = await response.json(); } catch { result = null; }
+  if (response.ok) return { ok: true, id: result?.MessageId };
+  return { ok: false, status: response.status, error: `${result?.__type || result?.code || `HTTP ${response.status}`}: ${result?.message || result?.Message || ''}` };
+}
+
+// ---------------------------------------------------------------------------
+// Delivery — Resend when RESEND_API_KEY is set (or EMAIL_PROVIDER=resend),
+// otherwise AWS SES. Switching providers is a secrets change, not a deploy.
+// The FROM domain must be verified with whichever provider sends.
+// ---------------------------------------------------------------------------
+
+function emailProvider() {
+  const forced = (Deno.env.get('EMAIL_PROVIDER') || '').trim().toLowerCase();
+  if (forced === 'resend' || forced === 'ses') return forced;
+  return Deno.env.get('RESEND_API_KEY') ? 'resend' : 'ses';
+}
+
+function emailConfigured() {
+  return emailProvider() === 'resend'
+    ? Boolean(Deno.env.get('RESEND_API_KEY'))
+    : Boolean(Deno.env.get('AWS_ACCESS_KEY_ID') && Deno.env.get('AWS_SECRET_ACCESS_KEY'));
+}
+
+/** { from: 'Name <a@b>', to: string | string[], subject, html, text?, replyTo? } → { ok, id?, error? } */
+async function deliverEmail({ from, to, subject, html, text, replyTo }) {
+  const toList = Array.isArray(to) ? to : [to];
+  if (emailProvider() === 'resend') {
+    const key = Deno.env.get('RESEND_API_KEY');
+    if (!key) return { ok: false, error: 'RESEND_API_KEY is not set' };
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from,
+        to: toList,
+        subject,
+        html,
+        ...(text ? { text } : {}),
+        ...(replyTo ? { reply_to: replyTo } : {}),
+      }),
+    });
+    let result = null;
+    try { result = await response.json(); } catch { result = null; }
+    if (response.ok) return { ok: true, id: result?.id };
+    return { ok: false, status: response.status, error: `${result?.name || 'ResendError'}: ${result?.message || `HTTP ${response.status}`}` };
+  }
+
+  const accessKeyId = Deno.env.get('AWS_ACCESS_KEY_ID');
+  const secretAccessKey = Deno.env.get('AWS_SECRET_ACCESS_KEY');
+  const region = Deno.env.get('AWS_REGION') || 'ap-south-1';
+  if (!accessKeyId || !secretAccessKey) return { ok: false, error: 'AWS SES credentials are not set' };
+  const body = JSON.stringify({
+    FromEmailAddress: from,
+    Destination: { ToAddresses: toList },
+    ...(replyTo ? { ReplyToAddresses: [replyTo] } : {}),
+    Content: { Simple: {
+      Subject: { Data: subject, Charset: 'UTF-8' },
+      Body: { Html: { Data: html, Charset: 'UTF-8' }, ...(text ? { Text: { Data: text, Charset: 'UTF-8' } } : {}) },
+    } },
+  });
+  return sesSend({ region, accessKeyId, secretAccessKey, body });
+}
+
 // ---------------------------------------------------------------------------
 // Template registry — add new templates here.
 // ---------------------------------------------------------------------------
@@ -222,29 +290,34 @@ Deno.serve(async (req) => {
       {
         success: false,
         error:
-          'Attachments are not yet supported by the SES backend. Remove the attachments field and try again.',
+          'Attachments are not supported yet. Remove the attachments field and try again.',
       },
       400,
     );
   }
 
-  const accessKeyId = Deno.env.get('AWS_ACCESS_KEY_ID');
-  const secretAccessKey = Deno.env.get('AWS_SECRET_ACCESS_KEY');
-  const region = Deno.env.get('AWS_REGION') || 'us-east-1';
-
-  if (!accessKeyId || !secretAccessKey) {
+  if (!emailConfigured()) {
     return json(
       {
         success: false,
         error:
-          'AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY must be set in Supabase Dashboard → Edge Functions → Secrets.',
+          'Email is not configured: set RESEND_API_KEY (or AWS SES keys) in Supabase Dashboard → Edge Functions → Secrets.',
       },
       500,
     );
   }
 
-  const defaultFrom = Deno.env.get('INVOICE_FROM_EMAIL');
-  const senderEmail = fromEmail || defaultFrom;
+  // Resend only sends from domains verified with it, so a free-mailbox
+  // INVOICE_FROM_EMAIL (gmail.com etc.) falls back to the platform's own
+  // verified sender. The company still shows as the display name, and replies
+  // go to the company's address (replyTo).
+  const FREE_MAIL = /@(gmail|googlemail|yahoo|outlook|hotmail|live|icloud|rediffmail)\./i;
+  const platformFrom = Deno.env.get('PASSWORD_RESET_FROM_EMAIL');
+  const configuredFrom = fromEmail || Deno.env.get('INVOICE_FROM_EMAIL');
+  const senderEmail =
+    emailProvider() === 'resend' && (!configuredFrom || FREE_MAIL.test(configuredFrom)) && platformFrom
+      ? platformFrom
+      : configuredFrom;
   if (!senderEmail) {
     return json(
       {
@@ -273,57 +346,13 @@ Deno.serve(async (req) => {
       ...(templateData || {}),
     });
 
-  const toAddresses = Array.isArray(to) ? to : [to];
-
-  const sesBody = JSON.stringify({
-    FromEmailAddress: fromHeader,
-    Destination: { ToAddresses: toAddresses },
-    ...(replyTo ? { ReplyToAddresses: [replyTo] } : {}),
-    Content: {
-      Simple: {
-        Subject: { Data: subject, Charset: 'UTF-8' },
-        Body: {
-          Html: { Data: html, Charset: 'UTF-8' },
-        },
-      },
-    },
-  });
-
   try {
-    const signed = await signSesRequest({
-      region,
-      body: sesBody,
-      accessKeyId,
-      secretAccessKey,
-    });
-
-    const response = await fetch(signed.url, {
-      method: 'POST',
-      headers: signed.headers,
-      body: sesBody,
-    });
-
-    let result = null;
-    try {
-      result = await response.json();
-    } catch {
-      result = null;
+    const sent = await deliverEmail({ from: fromHeader, to, replyTo, subject, html });
+    if (!sent.ok) {
+      console.log(`${emailProvider()} error:`, sent.status, sent.error);
+      return json({ success: false, error: sent.error }, sent.status || 502);
     }
-
-    if (!response.ok) {
-      console.log('SES error:', response.status, result);
-      const code = result?.__type || result?.code || 'SESError';
-      const message =
-        result?.message ||
-        result?.Message ||
-        `SES returned ${response.status}`;
-      return json(
-        { success: false, error: `${code}: ${message}` },
-        response.status,
-      );
-    }
-
-    return json({ success: true, id: result?.MessageId });
+    return json({ success: true, id: sent.id });
   } catch (error) {
     console.log('send-invoice-email error:', error);
     return json(
