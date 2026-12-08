@@ -17,6 +17,7 @@ import android.webkit.WebView;
 import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.webkit.JavaScriptReplyProxy;
 import androidx.webkit.WebViewCompat;
@@ -63,6 +64,8 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(state);
         if (bridge == null) return;
         WebView webView = bridge.getWebView();
+        // Paint the WebView in the launch colour so there is no flash before the website's splash draws.
+        webView.setBackgroundColor(ContextCompat.getColor(this, R.color.launch_background));
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
             !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             toast("Update Android System WebView to enable document downloads and sharing.");

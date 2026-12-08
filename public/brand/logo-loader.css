@@ -37,5 +37,7 @@
 }
 
 /* boot splash shown inside #root until React mounts */
-.gip-boot { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #FFFFFF; }
+.gip-boot { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center; background: #FFFFFF; transition: opacity .34s ease; }
+.gip-boot--out { opacity: 0; pointer-events: none; }
+.gip-boot--out * { animation-play-state: paused !important; }
 @media (prefers-color-scheme: dark) { .gip-boot { background: #07071C; } .gip-boot .gip-loader { --gip-front: #A78BFA; --gip-back: #6D28D9; --gip-shade: #4C1D95; --gip-orange: #FF8A2A; } }

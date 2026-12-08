@@ -24,12 +24,14 @@
 
       <style>html, body { height: 100%; margin: 0; } #root { height: 100%; }</style>
       <!-- Brand loader: boot splash below + <LogoLoader /> in the app -->
-      <link rel="stylesheet" href="/brand/logo-loader.css?v=1" />
+      <link rel="stylesheet" href="/brand/logo-loader.css?v=2" />
     </head>
 
     <body>
-      <!-- React replaces this splash as soon as the app mounts -->
-      <div id="root"><div class="gip-boot" role="status" aria-label="Loading GSTInvoice Pro">
+      <div id="root"></div>
+      <!-- Boot splash: an overlay above the app. When the app is ready, main.tsx calls
+           window.__gipSplashDone(); the splash lets the G finish forming, then fades out. -->
+      <div id="gip-splash" class="gip-boot" role="status" aria-label="Loading GSTInvoice Pro">
         <svg class="gip-loader" viewBox="40 48 528 528" width="88" height="88" aria-hidden="true">
           <defs><clipPath id="gip-boot-under"><rect x="0" y="448" width="640" height="200" /></clipPath></defs>
           <g class="gip-all">
@@ -41,7 +43,26 @@
             <g class="gip-p gip-bar"><path class="gip-bs" d="M352 304L448 304L448 322L352 322Z" /><path class="gip-o" d="M256 208L544 208L544 304L256 304Z" /></g>
           </g>
         </svg>
-      </div></div>
+      </div>
+      <script>
+        (function () {
+          var el = document.getElementById('gip-splash'), started = performance.now(), done = false;
+          var LOOP = 1500, BUILT = 0.72 * LOOP, FADE = 0.84 * LOOP; // must match logo-loader.css keyframes
+          window.__gipSplashDone = function () {
+            if (done || !el) return;
+            done = true;
+            var g = el.querySelector('.gip-all');
+            var anims = g && g.getAnimations ? g.getAnimations() : [];
+            var phase = (anims.length && anims[0].currentTime != null ? anims[0].currentTime : performance.now() - started) % LOOP;
+            // Never cut the logo mid-fold: reveal only while the G and ₹ are complete.
+            var wait = phase < BUILT ? BUILT - phase : phase < FADE ? 0 : LOOP - phase + BUILT;
+            setTimeout(function () {
+              el.classList.add('gip-boot--out');
+              setTimeout(function () { el.remove(); }, 380);
+            }, wait);
+          };
+        })();
+      </script>
       <script type="module" src="/src/main.tsx"></script>
     </body>
   </html>

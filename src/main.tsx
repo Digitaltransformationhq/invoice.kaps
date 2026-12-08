@@ -9,7 +9,13 @@ installPrintFit();
 const rootElement = document.getElementById('root');
 let hasRenderedApp = false;
 
+// index.html's boot splash waits for this before fading out (after the G finishes forming).
+function releaseSplash() {
+  (window as unknown as { __gipSplashDone?: () => void }).__gipSplashDone?.();
+}
+
 function showBootError(error: unknown) {
+  releaseSplash();
   if (hasRenderedApp && rootElement?.childElementCount) {
     return;
   }
@@ -54,6 +60,7 @@ if (!rootElement) {
     .then(({ default: App }) => {
       createRoot(rootElement).render(<App />);
       hasRenderedApp = true;
+      requestAnimationFrame(() => requestAnimationFrame(releaseSplash));
     })
     .catch(showBootError);
 }
