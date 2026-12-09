@@ -41,10 +41,14 @@ export function LogoLoader({ size = 64, label = 'Loading', onDark = false, class
   );
 }
 
-/** Centred loader for a page or panel that is still fetching its data. */
+/**
+ * Centred loader for a page that is still fetching its data. It fills the visible area below the
+ * dashboard header (64px header + main padding), so the logo sits in the middle of the screen
+ * rather than near the top.
+ */
 export function PageLoader({ label }: { label?: string }) {
   return (
-    <div className="flex items-center justify-center min-h-[320px]" role="status" aria-live="polite">
+    <div className="flex items-center justify-center min-h-[320px] h-[calc(100dvh-6rem)] sm:h-[calc(100dvh-7rem)]" role="status" aria-live="polite">
       <div className="flex flex-col items-center gap-4">
         <LogoLoader size={72} label={label || 'Loading'} />
         {label && <p className="text-sm text-muted-foreground">{label}</p>}
