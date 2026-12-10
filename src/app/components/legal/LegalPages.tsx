@@ -7,7 +7,7 @@ import { ArrowLeft } from 'lucide-react';
 // instructions. Both must load without signing in, on the same domain the app uses.
 
 /** Who runs the service, as named in the policy. Confirm before publishing. */
-export const LEGAL_OPERATOR = 'KAPS, Vadodara, Gujarat, India';
+export const LEGAL_OPERATOR = 'Royalnut Solutions Pvt Ltd, India';
 const EFFECTIVE_DATE = '3 December 2026';
 const SITE = 'https://invoice.kapsca.in';
 
