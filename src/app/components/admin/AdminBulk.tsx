@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Layers, RotateCcw, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { adminApi } from '../../../lib/adminSupabase';
-import { Badge, Button, Card, ConfirmDialog, ErrorBox, PageHeader, Spinner, Toggle, fmtDate, humanize, inputClass, num } from './adminUi';
+import { Badge, Button, Card, ConfirmDialog, ErrorBox, PageHeader, Spinner, Toggle, fmtDate, humanize, inputClass, num, selectClass } from './adminUi';
 import type { AdminUserRow } from './AdminUsers';
 import type { AuditRow } from './AdminAuditLog';
 
@@ -149,7 +149,7 @@ export function AdminBulk() {
             <div className="space-y-4 text-sm">
               <label className="block">
                 <span className="block text-xs text-muted-foreground mb-1">1. Setting to change</span>
-                <select className={inputClass} value={column} onChange={(e) => setColumn(e.target.value)}>
+                <select className={selectClass} value={column} onChange={(e) => setColumn(e.target.value)}>
                   <option value="">Choose a setting…</option>
                   {columns.map((c) => <option key={c.column_name} value={c.column_name}>{humanize(c.column_name)}</option>)}
                 </select>

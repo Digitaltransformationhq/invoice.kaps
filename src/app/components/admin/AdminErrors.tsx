@@ -403,7 +403,8 @@ export function AdminErrors() {
     return () => window.clearTimeout(timer);
   }, [search]);
 
-  const select = (className: string) => `h-9 px-2 border border-input bg-input-background rounded-lg text-[13px] ${className}`;
+  const select = (className: string) =>
+    `kaps-compact-select h-9 pl-3 border border-input bg-input-background rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-accent/30 ${className}`;
 
   return (
     <>

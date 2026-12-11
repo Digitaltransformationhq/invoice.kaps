@@ -145,6 +145,9 @@ export function Toggle({ checked, onChange, disabled }: { checked: boolean; onCh
 export const inputClass =
   'w-full h-9 px-3 border border-input bg-input-background rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent/40';
 
+/** Dropdowns: the app's own chevron, tucked inside like everywhere else (kaps-compact-select). */
+export const selectClass = `${inputClass} kaps-compact-select`;
+
 export function Modal({ title, onClose, children, wide = false }: { title: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();

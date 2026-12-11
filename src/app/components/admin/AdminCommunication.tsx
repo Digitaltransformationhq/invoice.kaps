@@ -3,7 +3,7 @@ import { Megaphone, Pencil, Send, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { adminApi } from '../../../lib/adminSupabase';
 import { useAdminSession } from './AdminApp';
-import { Badge, Button, Card, ConfirmDialog, ErrorBox, PageHeader, Toggle, fmtDate, inputClass, num } from './adminUi';
+import { Badge, Button, Card, ConfirmDialog, ErrorBox, PageHeader, Toggle, fmtDate, inputClass, num, selectClass } from './adminUi';
 import type { AdminUserRow } from './AdminUsers';
 
 interface Announcement {
@@ -47,7 +47,7 @@ function useCompanies() {
 
 function CompanySelect({ value, onChange, companies, allLabel }: { value: string | null | undefined; onChange: (v: string | null) => void; companies: Array<{ id: string; name: string }>; allLabel: string }) {
   return (
-    <select className={inputClass} value={value || ''} onChange={(e) => onChange(e.target.value || null)}>
+    <select className={selectClass} value={value || ''} onChange={(e) => onChange(e.target.value || null)}>
       <option value="">{allLabel}</option>
       {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
     </select>
@@ -112,7 +112,7 @@ function Announcements({ companies }: { companies: Array<{ id: string; name: str
         <textarea className={`${inputClass} h-20 py-2`} placeholder="e.g. GSTR-1 JSON export is now live under Reports!" value={draft.message} maxLength={500} onChange={(e) => setDraft({ ...draft, message: e.target.value })} />
         <div className="grid sm:grid-cols-2 gap-3">
           <label className="block text-xs text-muted-foreground">Type
-            <select className={`${inputClass} mt-1`} value={draft.level} onChange={(e) => setDraft({ ...draft, level: e.target.value as Announcement['level'] })}>
+            <select className={`${selectClass} mt-1`} value={draft.level} onChange={(e) => setDraft({ ...draft, level: e.target.value as Announcement['level'] })}>
               {LEVELS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
             </select>
           </label>
