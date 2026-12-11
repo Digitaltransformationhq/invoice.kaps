@@ -8,6 +8,8 @@ const fallbackSupabaseAnonKey = 'sb_publishable_gZDEZe5HgReOgCGDueMAzg_VETlA0sh'
 const effectiveSupabaseUrl = supabaseUrl || fallbackSupabaseUrl;
 const effectiveSupabaseAnonKey = supabaseAnonKey || fallbackSupabaseAnonKey;
 
+export const publicAnonKey = effectiveSupabaseAnonKey;
+
 export const isSupabaseConfigured = Boolean(effectiveSupabaseUrl && effectiveSupabaseAnonKey);
 
 if (!supabaseUrl || !supabaseAnonKey) {
@@ -24,7 +26,7 @@ const configuredProxy = import.meta.env.VITE_SUPABASE_PROXY_PATH;
 const proxyPath =
   configuredProxy === 'direct' ? '' : (configuredProxy && configuredProxy.trim()) || '/api/sb';
 
-const clientUrl =
+export const clientUrl =
   proxyPath && typeof window !== 'undefined'
     ? `${window.location.origin}${proxyPath}`
     : effectiveSupabaseUrl;
@@ -80,7 +82,7 @@ async function isHeaderTooLarge(response: Response): Promise<boolean> {
 //    which strips the logo from auth metadata for good. If the direct hop fails
 //    (the very ISP blocking that the proxy exists for), the original response is
 //    returned unchanged.
-const resilientFetch: typeof fetch = async (input, init) => {
+export const resilientFetch: typeof fetch = async (input, init) => {
   const request: RequestInit = { ...init, credentials: 'omit' };
   const response = await fetch(input, request);
 

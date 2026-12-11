@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router';
 import { Toaster } from 'sonner';
 import { AuthProvider } from '../contexts/AuthContext';
@@ -31,6 +32,9 @@ import { AppErrorBoundary } from './components/common/AppErrorBoundary';
 import { InstallPrompt } from './components/common/InstallPrompt';
 import { TOAST_MOBILE_OFFSET } from '../lib/safeArea';
 
+// The platform admin panel is its own chunk: normal users never download it.
+const AdminApp = lazy(() => import('./components/admin/AdminApp'));
+
 export default function App() {
   return (
     <AppErrorBoundary>
@@ -41,6 +45,7 @@ export default function App() {
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/privacy" element={<PrivacyPolicy />} />
             <Route path="/delete-account" element={<DeleteAccountInfo />} />
+            <Route path="/admin/*" element={<Suspense fallback={null}><AdminApp /></Suspense>} />
             <Route path="/app" element={<DashboardLayout />}>
               <Route index element={<ProtectedRoute permission="dashboard"><Dashboard /></ProtectedRoute>} />
               <Route path="dashboard" element={<ProtectedRoute permission="dashboard"><Dashboard /></ProtectedRoute>} />
@@ -59,7 +64,7 @@ export default function App() {
               <Route path="outstanding" element={<ProtectedRoute permission="outstanding"><OutstandingList /></ProtectedRoute>} />
               <Route path="payment-vouchers/*" element={<Navigate to="/app" replace />} />
               <Route path="reports" element={<ProtectedRoute permission="reports"><ReportsDashboard /></ProtectedRoute>} />
-              <Route path="auditor-management" element={<ProtectedRoute ownerOnly><AuditorManagement /></ProtectedRoute>} />
+              <Route path="auditor-management" element={<ProtectedRoute ownerOnly permission="auditor-management"><AuditorManagement /></ProtectedRoute>} />
               <Route path="profile" element={<MyProfile />} />
               <Route path="settings" element={<Settings />} />
               <Route path="help" element={<HelpSupport />} />

@@ -30,6 +30,12 @@ verify_jwt = false
 # caller through /auth/v1/user and only ever mails that user, once.
 verify_jwt = false
 
+[functions.admin-api]
+# Platform admin panel. The function resolves the caller's session through
+# /auth/v1/user and refuses anyone not listed in public.platform_admins; the
+# one unauthenticated action only ever mails an address on that list.
+verify_jwt = false
+
 [functions.send-appreciation-email]
 # Admin-only one-off mailing. Not called by the app: every request must carry
 # the EMAIL_ADMIN_TOKEN secret in an x-admin-token header.

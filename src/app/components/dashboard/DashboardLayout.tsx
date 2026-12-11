@@ -31,6 +31,8 @@ import { supabase } from '../../../lib/supabase';
 import { selectForUser } from '../../../lib/auditorData';
 import { useTaxpayerType } from '../../../lib/useTaxpayerType';
 import { TOAST_MOBILE_OFFSET } from '../../../lib/safeArea';
+import { isFeatureOn, useFeatureFlags } from '../../../lib/platformConfig';
+import { AnnouncementBanner } from '../common/AnnouncementBanner';
 
 const PAYMENT_VOUCHERS_ENABLED = false;
 const DELIVERY_CHALLANS_ENABLED = true;
@@ -66,6 +68,7 @@ export function DashboardLayout() {
   const userMenuRef = useRef<HTMLDivElement>(null);
   const { user, hasPermission, logout, isAuthenticated } = useAuth();
   const { isComposition } = useTaxpayerType();
+  const featureFlags = useFeatureFlags(user?.company_id);
   const [companyBranding, setCompanyBranding] = useState({
     name: user?.company_name || 'Your Company',
     gstin: user?.company_gstin || 'GSTIN not set',
@@ -142,6 +145,10 @@ export function DashboardLayout() {
   // Filter navigation based on user permissions
   const navigation = allNavigation.filter(item => {
     if ('enabled' in item && item.enabled === false) {
+      return false;
+    }
+    // Switched off from the admin panel.
+    if (!isFeatureOn(featureFlags, item.permission)) {
       return false;
     }
     // Owner-only items
@@ -554,6 +561,7 @@ export function DashboardLayout() {
 
         {/* Page Content */}
         <main className="p-4 sm:p-6">
+          <AnnouncementBanner companyId={user?.company_id} />
           <Outlet />
         </main>
       </div>
