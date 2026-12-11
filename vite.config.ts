@@ -17,6 +17,11 @@ function figmaAssetResolver() {
 }
 
 export default defineConfig({
+  // Tags every error report with the deployed commit, so the admin panel shows
+  // whether an error happened before or after a fix went out.
+  define: {
+    __APP_BUILD__: JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA || 'local').slice(0, 7)),
+  },
   server: {
     headers: {
       'Cache-Control': 'no-store',

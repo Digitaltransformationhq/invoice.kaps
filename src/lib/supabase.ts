@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { reportFailedResponse, reportNetworkFailure } from './errorReporter';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -82,7 +83,7 @@ async function isHeaderTooLarge(response: Response): Promise<boolean> {
 //    which strips the logo from auth metadata for good. If the direct hop fails
 //    (the very ISP blocking that the proxy exists for), the original response is
 //    returned unchanged.
-export const resilientFetch: typeof fetch = async (input, init) => {
+const fetchWithFallback: typeof fetch = async (input, init) => {
   const request: RequestInit = { ...init, credentials: 'omit' };
   const response = await fetch(input, request);
 
@@ -98,6 +99,21 @@ export const resilientFetch: typeof fetch = async (input, init) => {
   }
 
   return response;
+};
+
+// Failed requests are reported to the admin panel's Live errors (see
+// errorReporter.ts); the response itself is passed through untouched.
+export const resilientFetch: typeof fetch = async (input, init) => {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  const method = (init?.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
+  try {
+    const response = await fetchWithFallback(input, init);
+    reportFailedResponse(url, method, response);
+    return response;
+  } catch (error) {
+    reportNetworkFailure(url, method, error);
+    throw error;
+  }
 };
 
 export const supabase = createClient(clientUrl, effectiveSupabaseAnonKey, {

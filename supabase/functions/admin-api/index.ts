@@ -859,13 +859,14 @@ async function broadcastEmail(admin, payload) {
   return { success: true, sent, failed, total: recipients.length, next_offset: nextOffset, done: nextOffset >= recipients.length };
 }
 
-async function auditLog({ company_id, limit = 100, offset = 0, search = '' }) {
+async function auditLog({ company_id, limit = 100, offset = 0, search = '', action = '' }) {
   const params = new URLSearchParams();
   params.set('select', '*');
   params.set('order', 'created_at.desc');
   params.set('limit', String(Math.max(1, Math.min(500, Number(limit) || 100))));
   params.set('offset', String(Math.max(0, Number(offset) || 0)));
   if (company_id && UUID_RE.test(company_id)) params.set('company_id', `eq.${company_id}`);
+  if (/^[a-z_]{1,40}$/.test(String(action || ''))) params.set('action', `eq.${action}`);
   const q = String(search || '').trim().replace(/[(),*]/g, ' ').trim();
   if (q) params.set('or', `(action.ilike.*${q}*,target_table.ilike.*${q}*,note.ilike.*${q}*)`);
   const { body, response } = await rest(`admin_audit_log?${params.toString()}`, { headers: { Prefer: 'count=exact' } });
@@ -883,6 +884,241 @@ async function auditLog({ company_id, limit = 100, offset = 0, search = '' }) {
     companies: e.company_id ? { company_name: names.get(e.company_id) || '(deleted company)' } : null,
   }));
   return { success: true, entries, total };
+}
+
+// ---- Live errors ---------------------------------------------------------------------
+
+async function errorsSummary() {
+  return { success: true, summary: await rpc('admin_error_summary') };
+}
+
+const PERIODS = { '1h': 1, '24h': 24, '7d': 24 * 7, '30d': 24 * 30, '60d': 24 * 60 };
+
+async function errorGroups({ period = '7d', status = 'open', kind = null, company_id = null, search = '' }) {
+  const hours = PERIODS[period] || PERIODS['7d'];
+  const groups = await rpc('admin_error_groups', {
+    p_since: new Date(Date.now() - hours * 3600_000).toISOString(),
+    p_status: ['open', 'resolved', 'ignored', 'all'].includes(status) ? status : 'open',
+    p_kind: ['crash', 'api', 'shown', 'network'].includes(kind) ? kind : null,
+    p_company: company_id && UUID_RE.test(company_id) ? company_id : null,
+    p_search: String(search || '').trim() || null,
+    p_limit: 300,
+  });
+  return { success: true, groups: groups || [] };
+}
+
+async function errorEvents({ fingerprint, company_id, limit = 50, offset = 0 }) {
+  const params = new URLSearchParams();
+  params.set('select', '*');
+  params.set('order', 'created_at.desc');
+  params.set('limit', String(Math.max(1, Math.min(200, Number(limit) || 50))));
+  params.set('offset', String(Math.max(0, Number(offset) || 0)));
+  if (fingerprint) {
+    if (!/^[0-9a-f]{32}$/.test(String(fingerprint))) throw new HttpError('Invalid issue id');
+    params.set('fingerprint', `eq.${fingerprint}`);
+  }
+  if (company_id) {
+    if (!UUID_RE.test(String(company_id))) throw new HttpError('Invalid company id');
+    params.set('company_id', `eq.${company_id}`);
+  }
+  if (!fingerprint && !company_id) throw new HttpError('fingerprint or company_id is required');
+
+  const { body, response } = await rest(`client_errors?${params.toString()}`, { headers: { Prefer: 'count=exact' } });
+  const total = Number((response.headers.get('content-range') || '').split('/')[1]) || (body || []).length;
+
+  const ids = [...new Set((body || []).map((e) => e.company_id).filter(Boolean))];
+  const names = new Map();
+  if (ids.length) {
+    const { body: companies } = await rest(`companies?id=in.(${ids.join(',')})&select=id,company_name`).catch(() => ({ body: [] }));
+    for (const c of companies || []) names.set(c.id, c.company_name);
+  }
+
+  let issue = null;
+  if (fingerprint) {
+    const { body: statusRows } = await rest(`error_issue_status?fingerprint=eq.${fingerprint}&select=*`);
+    issue = statusRows?.[0] || { fingerprint, status: 'open', note: null };
+  }
+
+  return {
+    success: true,
+    total,
+    issue,
+    events: (body || []).map((e) => ({ ...e, company_name: e.company_id ? names.get(e.company_id) || null : null })),
+  };
+}
+
+async function setErrorStatus(admin, { fingerprint, status, note }) {
+  if (!/^[0-9a-f]{32}$/.test(String(fingerprint || ''))) throw new HttpError('Invalid issue id');
+  if (!['open', 'resolved', 'ignored'].includes(status)) throw new HttpError('status must be open, resolved or ignored');
+  await rest('error_issue_status?on_conflict=fingerprint', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify({
+      fingerprint, status, note: note ? String(note).slice(0, 500) : null,
+      updated_by: admin.email, updated_at: new Date().toISOString(),
+    }),
+  });
+  await logAction(admin.email, { action: `error_${status}`, table: 'error_issue_status', id: fingerprint, after: { status, note } });
+  return { success: true };
+}
+
+async function purgeErrors(admin, { older_than_days = 30 }) {
+  const days = Math.max(1, Math.min(365, Number(older_than_days) || 30));
+  const cutoff = new Date(Date.now() - days * 86400_000).toISOString();
+  await rest(`client_errors?created_at=lt.${cutoff}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+  await logAction(admin.email, { action: 'purge_errors', after: { older_than_days: days } });
+  return { success: true };
+}
+
+// ---- Help one user: in-app message and/or email ---------------------------------
+
+async function assistUser(admin, { company_id, message, subject, banner = true, email = true, days = 7 }) {
+  const text = String(message || '').trim();
+  if (!text) throw new HttpError('Write the message for the user');
+  if (!banner && !email) throw new HttpError('Choose in-app message, email, or both');
+  const owner = await getOwner(company_id);
+  const { body: companies } = await rest(`companies?id=eq.${company_id}&select=company_name`);
+  const companyName = companies?.[0]?.company_name;
+  const view = { full_name: owner.full_name, company_name: companyName };
+  const result = { success: true, banner: false, email: false };
+
+  if (banner) {
+    await rest('announcements', {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({
+        message: personalise(text, view).slice(0, 500),
+        level: 'info',
+        company_id,
+        is_active: true,
+        ends_at: new Date(Date.now() + Math.max(1, Math.min(60, Number(days) || 7)) * 86400_000).toISOString(),
+      }),
+    });
+    result.banner = true;
+  }
+
+  if (email) {
+    const heading = personalise(String(subject || '').trim() || 'A note from GSTInvoice Pro support', view);
+    const sent = await sendEmail({
+      to: owner.email,
+      replyTo: (Deno.env.get('SUPPORT_REPLY_TO') || '').trim() || undefined,
+      subject: heading,
+      html: emailShell({ heading, preheader: personalise(text, view).slice(0, 120), bodyHtml: paragraphsHtml(personalise(text, view)), button: { href: PRODUCTION_ORIGIN, label: 'Open GSTInvoice Pro' } }),
+      text: personalise(text, view),
+    });
+    if (!sent.ok) {
+      if (!result.banner) throw new HttpError(`Email failed: ${sent.error}`, 502);
+      result.emailError = sent.error;
+    } else {
+      result.email = true;
+    }
+  }
+
+  await logAction(admin.email, {
+    action: 'assist_user', table: 'announcements', companyId: company_id,
+    after: { message: text.slice(0, 300), banner: result.banner, email: result.email },
+  });
+  return result;
+}
+
+// ---- Bulk changes (one setting for many or all companies) --------------------------
+
+const BULK_TABLE = 'company_settings';
+const BULK_LOCKED = new Set(['company_id', 'created_at', 'updated_at']);
+
+async function tableColumns() {
+  const columns = await rpc('admin_table_columns', { p_table: BULK_TABLE });
+  return { success: true, table: BULK_TABLE, columns: (columns || []).filter((c) => !BULK_LOCKED.has(c.column_name)) };
+}
+
+async function bulkTargets({ column, company_ids }) {
+  if (!/^[a-z0-9_]{1,63}$/.test(String(column || '')) || BULK_LOCKED.has(column)) throw new HttpError('Pick a setting to change');
+  const cols = await rpc('admin_table_columns', { p_table: BULK_TABLE });
+  if (!(cols || []).some((c) => c.column_name === column)) throw new HttpError(`Unknown setting "${column}"`);
+
+  let path = `${BULK_TABLE}?select=company_id,${column}&limit=100000`;
+  if (Array.isArray(company_ids) && company_ids.length) {
+    const ids = company_ids.filter((id) => UUID_RE.test(String(id)));
+    if (!ids.length) throw new HttpError('No valid companies selected');
+    path += `&company_id=in.(${ids.join(',')})`;
+  }
+  const { body } = await rest(path);
+  return body || [];
+}
+
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+async function bulkPreview({ column, value, company_ids }) {
+  const rows = await bulkTargets({ column, company_ids });
+  const already = rows.filter((r) => same(r[column], value)).length;
+  const values = {};
+  for (const r of rows) {
+    const key = JSON.stringify(r[column] ?? null);
+    values[key] = (values[key] || 0) + 1;
+  }
+  return { success: true, total: rows.length, already, will_change: rows.length - already, current_values: values };
+}
+
+async function bulkApply(admin, { column, value, company_ids, note }) {
+  const rows = (await bulkTargets({ column, company_ids })).filter((r) => !same(r[column], value));
+  if (!rows.length) return { success: true, changed: 0 };
+
+  const ids = rows.map((r) => r.company_id);
+  for (let i = 0; i < ids.length; i += 200) {
+    await rest(`${BULK_TABLE}?company_id=in.(${ids.slice(i, i + 200).join(',')})`, {
+      method: 'PATCH',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({ [column]: value, updated_at: new Date().toISOString() }),
+    });
+  }
+
+  const before = Object.fromEntries(rows.map((r) => [r.company_id, r[column]]));
+  await rest('admin_audit_log', {
+    method: 'POST',
+    headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({
+      admin_email: admin.email, action: 'bulk_update', target_table: BULK_TABLE, target_id: column,
+      before_data: before, after_data: { column, value, changed: rows.length, scope: company_ids?.length ? 'selected' : 'all' },
+      note: note || null,
+    }),
+  });
+  return { success: true, changed: rows.length };
+}
+
+async function bulkUndo(admin, { log_id }) {
+  if (!UUID_RE.test(String(log_id || ''))) throw new HttpError('Invalid entry');
+  const { body } = await rest(`admin_audit_log?id=eq.${log_id}&action=eq.bulk_update&select=*`);
+  const entry = body?.[0];
+  if (!entry) throw new HttpError('Bulk change not found', 404);
+  const column = entry.after_data?.column;
+  const applied = entry.after_data?.value;
+  const before = entry.before_data || {};
+  const companyIds = Object.keys(before).filter((id) => UUID_RE.test(id));
+  if (!column || !companyIds.length) throw new HttpError('Nothing to undo');
+
+  // Only put back companies still holding the bulk value (later edits win).
+  const current = await bulkTargets({ column, company_ids: companyIds });
+  const toRestore = current.filter((r) => same(r[column], applied));
+  const byValue = new Map();
+  for (const r of toRestore) {
+    const key = JSON.stringify(before[r.company_id] ?? null);
+    if (!byValue.has(key)) byValue.set(key, []);
+    byValue.get(key).push(r.company_id);
+  }
+  for (const [key, ids] of byValue) {
+    for (let i = 0; i < ids.length; i += 200) {
+      await rest(`${BULK_TABLE}?company_id=in.(${ids.slice(i, i + 200).join(',')})`, {
+        method: 'PATCH',
+        headers: { Prefer: 'return=minimal' },
+        body: JSON.stringify({ [column]: JSON.parse(key), updated_at: new Date().toISOString() }),
+      });
+    }
+  }
+  await logAction(admin.email, {
+    action: 'bulk_undo', table: BULK_TABLE, id: column,
+    after: { undone_entry: log_id, restored: toRestore.length, skipped_changed_since: current.length - toRestore.length },
+  });
+  return { success: true, restored: toRestore.length, skipped: current.length - toRestore.length };
 }
 
 // ---------------------------------------------------------------------------
@@ -928,6 +1164,16 @@ Deno.serve(async (req) => {
       case 'appreciation':        return json(await appreciation(admin, payload));
       case 'broadcast_email':     return json(await broadcastEmail(admin, payload));
       case 'audit_log':           return json(await auditLog(payload));
+      case 'errors_summary':      return json(await errorsSummary());
+      case 'error_groups':        return json(await errorGroups(payload));
+      case 'error_events':        return json(await errorEvents(payload));
+      case 'set_error_status':    return json(await setErrorStatus(admin, payload));
+      case 'purge_errors':        return json(await purgeErrors(admin, payload));
+      case 'assist_user':         return json(await assistUser(admin, payload));
+      case 'table_columns':       return json(await tableColumns());
+      case 'bulk_preview':        return json(await bulkPreview(payload));
+      case 'bulk_apply':          return json(await bulkApply(admin, payload));
+      case 'bulk_undo':           return json(await bulkUndo(admin, payload));
       default:                    return json({ success: false, error: `Unknown action "${action}"` }, 400);
     }
   } catch (error) {

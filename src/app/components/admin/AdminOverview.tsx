@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { adminApi } from '../../../lib/adminSupabase';
 import { Button, Card, ErrorBox, PageHeader, Spinner, StatTile, inr, num } from './adminUi';
+import { LiveErrorsCard } from './AdminErrors';
 
 interface Overview {
   companies: number;
@@ -78,6 +79,7 @@ export function AdminOverview() {
   return (
     <>
       <PageHeader title="Overview" subtitle="The whole platform at a glance" actions={<Button onClick={load} busy={loading}>Refresh</Button>} />
+      <div className="mb-5"><LiveErrorsCard /></div>
       {error && <ErrorBox message={error} onRetry={load} />}
       {!data && loading && <Spinner />}
       {data && (

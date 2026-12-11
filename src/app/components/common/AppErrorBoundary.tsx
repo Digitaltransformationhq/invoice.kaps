@@ -1,4 +1,5 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
+import { reportError } from '../../../lib/errorReporter';
 
 interface AppErrorBoundaryProps {
   children: ReactNode;
@@ -19,6 +20,11 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('App render failed:', error, errorInfo);
+    reportError({
+      kind: 'crash',
+      message: `Screen crashed: ${error.message}`,
+      detail: `${error.stack || ''}\n\nComponent stack:${errorInfo.componentStack || ''}`,
+    });
   }
 
   render() {

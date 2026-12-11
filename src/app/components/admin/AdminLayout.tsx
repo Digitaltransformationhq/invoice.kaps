@@ -1,13 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
-import { LayoutDashboard, Users, ToggleRight, Megaphone, ScrollText, LogOut, Menu, X, ShieldCheck, ExternalLink } from 'lucide-react';
+import { LayoutDashboard, Users, ToggleRight, Megaphone, ScrollText, LogOut, Menu, X, ShieldCheck, ExternalLink, Bug, Layers } from 'lucide-react';
+import { adminApi } from '../../../lib/adminSupabase';
 import { BrandLockup } from '../brand/BrandLogo';
 import { useAdminSession } from './AdminApp';
 
 const NAV = [
   { to: '/admin', label: 'Overview', icon: LayoutDashboard, end: true },
+  { to: '/admin/errors', label: 'Live errors', icon: Bug },
   { to: '/admin/users', label: 'Users & companies', icon: Users },
   { to: '/admin/features', label: 'Feature switches', icon: ToggleRight },
+  { to: '/admin/bulk', label: 'Bulk changes', icon: Layers },
   { to: '/admin/communication', label: 'Communication', icon: Megaphone },
   { to: '/admin/audit-log', label: 'Audit log', icon: ScrollText },
 ];
@@ -15,6 +18,20 @@ const NAV = [
 export function AdminLayout() {
   const { email, signOut } = useAdminSession();
   const [open, setOpen] = useState(false);
+  const [errorsLastHour, setErrorsLastHour] = useState(0);
+
+  // Red count next to "Live errors": open errors in the last hour.
+  useEffect(() => {
+    const load = () => {
+      if (document.visibilityState !== 'visible') return;
+      adminApi<{ summary: { last_hour: number } }>('errors_summary')
+        .then((r) => setErrorsLastHour(r.summary?.last_hour || 0))
+        .catch(() => undefined);
+    };
+    load();
+    const timer = window.setInterval(load, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   return (
     <div className="min-h-screen bg-background">
@@ -41,7 +58,12 @@ export function AdminLayout() {
                 }
               >
                 <item.icon className="w-4 h-4" />
-                {item.label}
+                <span className="flex-1">{item.label}</span>
+                {item.to === '/admin/errors' && errorsLastHour > 0 && (
+                  <span className="min-w-5 h-5 px-1.5 rounded-full bg-red-500 text-white text-[11px] font-semibold inline-flex items-center justify-center" title="Errors in the last hour">
+                    {errorsLastHour > 99 ? '99+' : errorsLastHour}
+                  </span>
+                )}
               </NavLink>
             ))}
             <a href="/" target="_blank" rel="noreferrer" className="flex items-center gap-3 px-3 py-2.5 rounded text-sm text-white/60 hover:bg-white/10 hover:text-white">

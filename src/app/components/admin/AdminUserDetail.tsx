@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ArrowLeft, Ban, CheckCircle2, Eye, KeyRound, Mail, PlayCircle, ShieldAlert, Trash2, Wrench } from 'lucide-react';
+import { ArrowLeft, Ban, CheckCircle2, Eye, KeyRound, LifeBuoy, Mail, PlayCircle, ShieldAlert, Trash2, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
 import { adminApi } from '../../../lib/adminSupabase';
 import {
@@ -9,6 +9,8 @@ import {
 import { DataBrowser, RecordEditor } from './AdminData';
 import { FEATURE_LABELS, featureOrder } from './AdminFeatures';
 import { AuditEntry } from './AdminAuditLog';
+import { CompanyErrors } from './AdminErrors';
+import { AssistDialog } from './AdminAssist';
 
 interface Detail {
   company: Record<string, any>;
@@ -26,10 +28,11 @@ interface Detail {
   activity: any[];
 }
 
-type Tab = 'account' | 'company' | 'features' | 'view' | 'data' | 'activity';
+type Tab = 'account' | 'errors' | 'company' | 'features' | 'view' | 'data' | 'activity';
 
 const TABS: Array<{ key: Tab; label: string }> = [
   { key: 'account', label: 'Account' },
+  { key: 'errors', label: 'Errors' },
   { key: 'company', label: 'Company & settings' },
   { key: 'features', label: 'Features' },
   { key: 'view', label: 'View as user' },
@@ -54,7 +57,7 @@ export function AdminUserDetail() {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<Tab>('account');
   const [busy, setBusy] = useState('');
-  const [dialog, setDialog] = useState<null | 'suspend' | 'delete' | 'password' | 'email'>(null);
+  const [dialog, setDialog] = useState<null | 'suspend' | 'delete' | 'password' | 'email' | 'assist'>(null);
   const [newPassword, setNewPassword] = useState('');
   const [newEmail, setNewEmail] = useState('');
 
@@ -123,7 +126,10 @@ export function AdminUserDetail() {
             </div>
           </div>
         </div>
-        <Button onClick={load} busy={loading}>Refresh</Button>
+        <div className="flex gap-2">
+          <Button variant="primary" onClick={() => setDialog('assist')}><LifeBuoy className="w-3.5 h-3.5" /> Help this user</Button>
+          <Button onClick={load} busy={loading}>Refresh</Button>
+        </div>
       </div>
 
       <div className="flex gap-1 border-b border-border mb-4 overflow-x-auto">
@@ -191,6 +197,8 @@ export function AdminUserDetail() {
           </Card>
         </div>
       )}
+
+      {tab === 'errors' && <CompanyErrors companyId={companyId} companyName={company.company_name} />}
 
       {tab === 'company' && (
         <div className="space-y-4">
@@ -273,6 +281,10 @@ export function AdminUserDetail() {
           }}
           onClose={() => setDialog(null)}
         />
+      )}
+
+      {dialog === 'assist' && (
+        <AssistDialog companyId={companyId} companyName={company.company_name} defaultMessage={'Hi {{first_name}}, '} onClose={() => setDialog(null)} />
       )}
 
       {dialog === 'password' && (

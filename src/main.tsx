@@ -1,6 +1,10 @@
 import { createRoot } from 'react-dom/client';
 import './styles/index.css';
 import { installPrintFit } from './lib/printFit';
+import { installErrorReporter } from './lib/errorReporter';
+
+// Reports the errors users hit to the admin panel's Live errors.
+installErrorReporter();
 
 // Global rather than per-modal: only one preview is mounted at a time (each
 // returns null while closed), so this sees exactly the pages being printed.
