@@ -43,6 +43,38 @@ interface InvoicePreviewProps {
   /** Round the total to the rupee (default). False keeps a pre-rounding invoice as saved. */
   roundOff?: boolean;
   autoOpenSend?: boolean;
+  /**
+   * Admin panel (View as user): draw another company's invoice. These details
+   * are used as-is instead of loading the signed-in user's company, and the
+   * signed-in user's name/logo are never mixed in.
+   */
+  companyOverride?: Partial<CompanyDetails>;
+  /** With companyOverride: that company's taxpayer type. */
+  isCompositionOverride?: boolean;
+  /** False hides "Send Invoice" (the admin must not mail a user's customers). */
+  allowSend?: boolean;
+}
+
+interface CompanyDetails {
+  name: string;
+  gstin: string;
+  state: string;
+  email: string;
+  phone: string;
+  address: string;
+  city: string;
+  pinCode: string;
+  pan: string;
+  bankName: string;
+  bankAccountNumber: string;
+  bankIfsc: string;
+  bankBranch: string;
+  bankAccountType: string;
+  upiId: string;
+  paymentQrImage: string;
+  logo: string;
+  esignImage: string;
+  stampImage: string;
 }
 
 export function InvoicePreview({
@@ -68,8 +100,14 @@ export function InvoicePreview({
   templateId,
   roundOff = true,
   autoOpenSend = false,
+  companyOverride,
+  isCompositionOverride,
+  allowSend = true,
 }: InvoicePreviewProps) {
-  const { user } = useAuth();
+  const { user: signedInUser } = useAuth();
+  // Viewing someone else's invoice from the admin panel: never borrow the
+  // signed-in user's company for fallbacks.
+  const user = companyOverride ? null : signedInUser;
   const [showSendOptions, setShowSendOptions] = useState(false);
   // Which action is asking "which copy?" — null while the chooser is closed.
   const [copyChooser, setCopyChooser] = useState<'print' | 'download' | null>(null);
@@ -84,8 +122,9 @@ export function InvoicePreview({
   const pdfBlobRef = useRef<Blob | null>(null);
   const pdfPromiseRef = useRef<Promise<Blob> | null>(null);
   // Composition dealers issue a "Bill of Supply" with no tax breakup.
-  const { isComposition } = useTaxpayerType();
-  const [companyDetails, setCompanyDetails] = useState({
+  const { isComposition: ownIsComposition } = useTaxpayerType();
+  const isComposition = companyOverride ? Boolean(isCompositionOverride) : ownIsComposition;
+  const [companyDetails, setCompanyDetails] = useState<CompanyDetails>({
     name: user?.company_name || 'Your Company',
     gstin: user?.company_gstin || '-',
     state: sellerState || getGstinStateName(user?.company_gstin) || '',
@@ -105,10 +144,16 @@ export function InvoicePreview({
     logo: user?.company_logo || '',
     esignImage: '',
     stampImage: '',
+    ...companyOverride,
   });
 
   useEffect(() => {
-    if (!isOpen || !user?.company_id) return;
+    if (companyOverride) setCompanyDetails((current) => ({ ...current, ...companyOverride }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companyOverride]);
+
+  useEffect(() => {
+    if (!isOpen || companyOverride || !user?.company_id) return;
 
     const loadCompanyDetails = async () => {
       const { data, error } = await supabase
@@ -152,8 +197,8 @@ export function InvoicePreview({
   // When opened straight from the "share" flow (e.g. the create success modal),
   // surface the send sheet immediately.
   useEffect(() => {
-    if (isOpen && autoOpenSend) setShowSendOptions(true);
-  }, [isOpen, autoOpenSend]);
+    if (isOpen && autoOpenSend && allowSend) setShowSendOptions(true);
+  }, [isOpen, autoOpenSend, allowSend]);
 
   // Start building the invoice PDF quietly in the background the moment the send
   // sheet opens — no blocking spinner, the button stays tappable. By the time
@@ -531,14 +576,16 @@ export function InvoicePreview({
               <Printer className="w-4 h-4" />
               <span className="hidden sm:inline text-sm">Print</span>
             </button>
-            <button
-              onClick={() => setShowSendOptions(true)}
-              className="inline-flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-2 bg-accent text-white rounded hover:bg-accent/90 transition-colors"
-              title="Send Invoice"
-            >
-              <Send className="w-4 h-4" />
-              <span className="hidden sm:inline text-sm">Send Invoice</span>
-            </button>
+            {allowSend && (
+              <button
+                onClick={() => setShowSendOptions(true)}
+                className="inline-flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-2 bg-accent text-white rounded hover:bg-accent/90 transition-colors"
+                title="Send Invoice"
+              >
+                <Send className="w-4 h-4" />
+                <span className="hidden sm:inline text-sm">Send Invoice</span>
+              </button>
+            )}
             <button onClick={onClose} className="p-2 hover:bg-muted rounded transition-colors" title="Close">
               <X className="w-5 h-5" />
             </button>

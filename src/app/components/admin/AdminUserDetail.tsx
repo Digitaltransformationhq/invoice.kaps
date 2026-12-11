@@ -221,7 +221,7 @@ export function AdminUserDetail() {
         <div className="space-y-4">
           <div className="flex items-start gap-2 text-sm border border-sky-200 bg-sky-50 text-sky-900 rounded-lg px-4 py-3">
             <Eye className="w-4 h-4 mt-0.5 flex-shrink-0" />
-            <span>Read-only. You see this company's records as they are stored. Nothing can be changed from this tab. Use <strong>Data fixes</strong> to edit.</span>
+            <span>Read-only. Invoices open exactly as the user issued them, in their own format, and you can print or download them. Other records show their saved details. Nothing can be changed from this tab; use <strong>Data fixes</strong> to edit.</span>
           </div>
           <DataBrowser companyId={companyId} editable={false} />
         </div>

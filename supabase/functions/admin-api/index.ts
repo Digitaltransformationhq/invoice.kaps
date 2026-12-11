@@ -1121,6 +1121,355 @@ async function bulkUndo(admin, { log_id }) {
   return { success: true, restored: toRestore.length, skipped: current.length - toRestore.length };
 }
 
+// ---- One invoice, everything needed to draw it as printed --------------------------
+
+async function invoiceDocument({ id }) {
+  if (!UUID_RE.test(String(id || ''))) throw new HttpError('Invalid invoice id');
+  const { body } = await rest(`invoices?id=eq.${id}&select=*,customers(*),invoice_items(*,items(type))`);
+  const invoice = body?.[0];
+  if (!invoice) throw new HttpError('Invoice not found', 404);
+  const [companyRes, settingsRes] = await Promise.all([
+    rest(`companies?id=eq.${invoice.company_id}&select=company_name,gstin,pan,phone,email,address,city,state,pin_code,bank_name,bank_account_number,bank_ifsc,bank_branch,bank_account_type,upi_id,payment_qr_image,company_logo,esign_image,stamp_image`),
+    rest(`company_settings?company_id=eq.${invoice.company_id}&select=taxpayer_type`),
+  ]);
+  return {
+    success: true,
+    invoice,
+    company: companyRes.body?.[0] || null,
+    taxpayer_type: settingsRes.body?.[0]?.taxpayer_type || 'regular',
+  };
+}
+
+// ---- System health -----------------------------------------------------------------
+//
+// Each check returns { key, label, category, status: ok|degraded|down, latency_ms,
+// message, details }. They run every 5 minutes from pg_cron (health_cron) and on
+// demand from the panel (health_run). A check that fails on two runs in a row
+// opens an incident and emails the admins; recovery closes it and emails again.
+
+const CHECK_TIMEOUT_MS = 10_000;
+const MONITORED_FUNCTIONS = [
+  { name: 'mpin-signin', label: 'MPIN sign-in' },
+  { name: 'send-password-reset', label: 'Password reset email' },
+  { name: 'send-invoice-email', label: 'Invoice email' },
+  { name: 'send-welcome-email', label: 'Welcome email' },
+  { name: 'delete-account', label: 'Account deletion' },
+  { name: 'send-appreciation-email', label: 'Appreciation email' },
+];
+
+async function timedFetch(url, init = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CHECK_TIMEOUT_MS);
+  const started = Date.now();
+  try {
+    const response = await fetch(url, { ...init, signal: controller.signal });
+    return { response, ms: Date.now() - started };
+  } catch (error) {
+    return { error: controller.signal.aborted ? `No answer within ${CHECK_TIMEOUT_MS / 1000} s` : String(error?.message || error), ms: Date.now() - started };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const result = (key, label, category, status, message, extra = {}) => ({ key, label, category, status, message, latency_ms: null, details: null, ...extra });
+
+async function checkDatabase() {
+  const started = Date.now();
+  let health;
+  try {
+    health = await rpc('admin_db_health');
+  } catch (error) {
+    const msg = String(error?.message || error);
+    return [result('database', 'Database', 'Core', 'down', `Database not answering: ${msg}`, { latency_ms: Date.now() - started })];
+  }
+  const ms = Date.now() - started;
+  const out = [];
+
+  const usage = health.max_connections ? health.connections / health.max_connections : 0;
+  let status = 'ok';
+  const notes = [];
+  if (ms > 3000) { status = 'degraded'; notes.push(`slow (${ms} ms)`); }
+  if (usage > 0.85) { status = 'degraded'; notes.push(`connections ${health.connections}/${health.max_connections}`); }
+  if (health.long_queries > 0) { status = 'degraded'; notes.push(`${health.long_queries} query running 5+ min`); }
+  if (health.waiting_locks > 20) { status = 'degraded'; notes.push(`${health.waiting_locks} queries waiting on locks`); }
+  const sizeMb = Math.round(Number(health.db_size_bytes || 0) / 1048576);
+  out.push(result('database', 'Database', 'Core', status,
+    notes.length ? notes.join(' · ') : `Healthy · ${sizeMb} MB · ${health.connections} connections`,
+    { latency_ms: ms, details: { size_mb: sizeMb, connections: health.connections, max_connections: health.max_connections, cache_hit_ratio: health.cache_hit_ratio, long_queries: health.long_queries, waiting_locks: health.waiting_locks } }));
+
+  const missingFns = health.missing_functions || [];
+  const missingTriggers = health.missing_triggers || [];
+  out.push(result('schema', 'Database functions', 'Core',
+    missingFns.length || missingTriggers.length ? 'down' : 'ok',
+    missingFns.length || missingTriggers.length
+      ? `Missing: ${[...missingTriggers.map((t) => `trigger ${t}`), ...missingFns].join(', ')}. Re-run the SQL file that defines them.`
+      : 'Every function and trigger the app needs is in place',
+    { details: { missing_functions: missingFns, missing_triggers: missingTriggers } }));
+
+  const orphans = Number(health.orphan_signups_24h || 0);
+  const signups = Number(health.signups_24h || 0);
+  out.push(result('signups', 'New signups', 'Core',
+    orphans === 0 ? 'ok' : orphans >= 2 && orphans === signups ? 'down' : 'degraded',
+    orphans === 0
+      ? `${signups} signup${signups === 1 ? '' : 's'} in 24 h, all complete`
+      : `${orphans} of ${signups} new login${signups === 1 ? '' : 's'} in 24 h have no company (signup half-failed). Run supabase_owner_profile_repair.sql.`,
+    { details: { orphan_signups_24h: orphans, signups_24h: signups } }));
+
+  out.push(result('monitor', 'Automatic checks', 'Monitoring',
+    health.cron_job?.active ? 'ok' : 'degraded',
+    health.cron_job?.active ? `Running on schedule (${health.cron_job.schedule})` : 'The 5-minute schedule is missing or paused. Run supabase_system_health.sql.'));
+  return out;
+}
+
+async function checkAuth() {
+  const { response, error, ms } = await timedFetch(`${SUPABASE_URL}/auth/v1/health`, { headers: { apikey: SERVICE_KEY } });
+  if (error || !response.ok) {
+    return result('auth', 'Sign-in service', 'Core', 'down', error || `Answered HTTP ${response.status}`, { latency_ms: ms });
+  }
+  return result('auth', 'Sign-in service', 'Core', ms > 3000 ? 'degraded' : 'ok', ms > 3000 ? `Slow (${ms} ms)` : 'Answering normally', { latency_ms: ms });
+}
+
+async function checkFunction({ name, label }) {
+  const { response, error, ms } = await timedFetch(`${SUPABASE_URL}/functions/v1/${name}`, {
+    method: 'OPTIONS',
+    headers: { apikey: SERVICE_KEY, Origin: PRODUCTION_ORIGIN, 'Access-Control-Request-Method': 'POST' },
+  });
+  const key = `fn:${name}`;
+  if (error) return result(key, label, 'Server functions', 'down', error, { latency_ms: ms });
+  if (response.status === 404) return result(key, label, 'Server functions', 'down', `Not deployed. Run: npx supabase functions deploy ${name} --no-verify-jwt`, { latency_ms: ms });
+  if (response.status >= 500) {
+    const body = (await response.text().catch(() => '')).slice(0, 200);
+    return result(key, label, 'Server functions', 'down', `Failing to start (HTTP ${response.status}) ${body}`.trim(), { latency_ms: ms });
+  }
+  return result(key, label, 'Server functions', ms > 6000 ? 'degraded' : 'ok', ms > 6000 ? `Slow to start (${ms} ms)` : 'Deployed and answering', { latency_ms: ms });
+}
+
+async function checkEmail() {
+  const key = Deno.env.get('RESEND_API_KEY');
+  const sender = Deno.env.get('PASSWORD_RESET_FROM_EMAIL') || Deno.env.get('INVOICE_FROM_EMAIL');
+  if (!key || !sender) {
+    return result('email', 'Email sending (Resend)', 'Integrations', 'down', `Not configured: ${[!key && 'RESEND_API_KEY', !sender && 'sender address'].filter(Boolean).join(', ')}`);
+  }
+  const { response, error, ms } = await timedFetch('https://api.resend.com/domains', { headers: { Authorization: `Bearer ${key}` } });
+  if (error) return result('email', 'Email sending (Resend)', 'Integrations', 'down', `Resend not reachable: ${error}`, { latency_ms: ms });
+  if (response.status === 401 || response.status === 403) {
+    return result('email', 'Email sending (Resend)', 'Integrations', 'down', 'Resend rejected the API key. Create a new key and update RESEND_API_KEY.', { latency_ms: ms });
+  }
+  if (response.status === 429) return result('email', 'Email sending (Resend)', 'Integrations', 'ok', 'Reachable (rate-limited on this check)', { latency_ms: ms });
+  if (!response.ok) return result('email', 'Email sending (Resend)', 'Integrations', 'degraded', `Resend answered HTTP ${response.status}`, { latency_ms: ms });
+
+  const body = await response.json().catch(() => null);
+  const senderDomain = String(sender).split('@')[1]?.toLowerCase();
+  const domains = body?.data || [];
+  const domain = domains.find((d) => senderDomain === d.name || senderDomain?.endsWith(`.${d.name}`));
+  if (!domain) {
+    return result('email', 'Email sending (Resend)', 'Integrations', 'down', `Sender domain ${senderDomain} is not added in Resend`, { latency_ms: ms });
+  }
+  if (domain.status !== 'verified') {
+    return result('email', 'Email sending (Resend)', 'Integrations', 'down', `Domain ${domain.name} is "${domain.status}" in Resend: emails will not be delivered`, { latency_ms: ms });
+  }
+  return result('email', 'Email sending (Resend)', 'Integrations', 'ok', `Domain ${domain.name} verified`, { latency_ms: ms });
+}
+
+async function checkWebsite() {
+  const { response, error, ms } = await timedFetch(`${PRODUCTION_ORIGIN}/`, { headers: { 'Cache-Control': 'no-cache' } });
+  if (error || !response.ok) return result('website', 'Website (Vercel)', 'Delivery', 'down', error || `Answered HTTP ${response.status}`, { latency_ms: ms });
+  return result('website', 'Website (Vercel)', 'Delivery', ms > 5000 ? 'degraded' : 'ok', ms > 5000 ? `Slow (${ms} ms)` : 'Online', { latency_ms: ms });
+}
+
+/** Most users reach Supabase through our own /api/sb proxy (ISPs block supabase.co). */
+async function checkProxy() {
+  const anon = Deno.env.get('SUPABASE_ANON_KEY') || '';
+  const { response, error, ms } = await timedFetch(`${PRODUCTION_ORIGIN}/api/sb/auth/v1/health`, { headers: { apikey: anon } });
+  if (error || !response.ok) {
+    return result('proxy', 'App connection route (/api/sb)', 'Delivery', 'down', `${error || `Answered HTTP ${response.status}`}. Users on blocked networks cannot sign in or save.`, { latency_ms: ms });
+  }
+  return result('proxy', 'App connection route (/api/sb)', 'Delivery', ms > 5000 ? 'degraded' : 'ok', ms > 5000 ? `Slow (${ms} ms)` : 'Working', { latency_ms: ms });
+}
+
+/** A burst of failed requests or crashes across many users means something is wrong for everyone. */
+async function checkUserErrors() {
+  const since = new Date(Date.now() - 15 * 60_000).toISOString();
+  let rows = [];
+  try {
+    rows = (await rest(`client_errors?created_at=gte.${since}&select=kind,http_status,company_id&limit=5000`)).body || [];
+  } catch {
+    return result('user_errors', 'Errors users are hitting', 'Monitoring', 'ok', 'Error monitoring not set up yet');
+  }
+  const failing = rows.filter((r) => (r.kind === 'api' && Number(r.http_status) >= 500) || r.kind === 'network');
+  const crashes = rows.filter((r) => r.kind === 'crash');
+  const users = (list) => new Set(list.map((r) => r.company_id || 'anon')).size;
+  const fu = users(failing);
+  const cu = users(crashes);
+  let status = 'ok';
+  if ((failing.length >= 10 && fu >= 3) || (crashes.length >= 10 && cu >= 3)) status = 'degraded';
+  if ((failing.length >= 40 && fu >= 10) || (crashes.length >= 40 && cu >= 10)) status = 'down';
+  return result('user_errors', 'Errors users are hitting', 'Monitoring', status,
+    status === 'ok'
+      ? `${rows.length} error${rows.length === 1 ? '' : 's'} in the last 15 min (normal)`
+      : `Spike: ${failing.length} failed requests (${fu} users) and ${crashes.length} crashes (${cu} users) in 15 min. See Live errors.`,
+    { details: { last_15_min: rows.length, failed_requests: failing.length, failed_users: fu, crashes: crashes.length, crash_users: cu } });
+}
+
+async function settle(promise, key, label, category) {
+  try {
+    return await promise;
+  } catch (error) {
+    return result(key, label, category, 'down', `Check itself failed: ${String(error?.message || error)}`);
+  }
+}
+
+async function alertAdmins(subject, lines) {
+  try {
+    const { body } = await rest('platform_admins?select=email');
+    const to = (body || []).map((a) => a.email).filter(Boolean);
+    if (!to.length) return;
+    await sendEmail({
+      to,
+      subject,
+      html: emailShell({
+        heading: subject,
+        preheader: lines[0],
+        bodyHtml: paragraphsHtml(lines.join('\n\n')),
+        button: { href: `${PRODUCTION_ORIGIN}/admin/health`, label: 'Open System health' },
+      }),
+      text: `${lines.join('\n\n')}\n\n${PRODUCTION_ORIGIN}/admin/health`,
+    });
+  } catch (error) {
+    console.error('health alert email failed:', error);
+  }
+}
+
+function minutesBetween(a, b) {
+  return Math.max(1, Math.round((Date.parse(b) - Date.parse(a)) / 60000));
+}
+
+async function runHealthChecks(source) {
+  const runId = crypto.randomUUID();
+  const nested = await Promise.all([
+    settle(checkDatabase(), 'database', 'Database', 'Core'),
+    settle(checkAuth(), 'auth', 'Sign-in service', 'Core'),
+    ...MONITORED_FUNCTIONS.map((f) => settle(checkFunction(f), `fn:${f.name}`, f.label, 'Server functions')),
+    settle(checkEmail(), 'email', 'Email sending (Resend)', 'Integrations'),
+    settle(checkWebsite(), 'website', 'Website (Vercel)', 'Delivery'),
+    settle(checkProxy(), 'proxy', 'App connection route (/api/sb)', 'Delivery'),
+    settle(checkUserErrors(), 'user_errors', 'Errors users are hitting', 'Monitoring'),
+  ]);
+  const checks = nested.flat();
+  const now = new Date().toISOString();
+
+  // Previous result per check (within the last 15 min) decides whether a failure persisted.
+  const previous = new Map();
+  try {
+    const { body } = await rest(
+      `system_health_checks?created_at=gte.${new Date(Date.now() - 15 * 60_000).toISOString()}&select=check_key,status,created_at&order=created_at.desc&limit=500`,
+    );
+    for (const row of body || []) if (!previous.has(row.check_key)) previous.set(row.check_key, row.status);
+  } catch { /* first run */ }
+
+  await rest('system_health_checks', {
+    method: 'POST',
+    headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify(checks.map((c) => ({
+      run_id: runId, check_key: c.key, label: c.label, category: c.category, status: c.status,
+      latency_ms: c.latency_ms, message: String(c.message || '').slice(0, 1000), details: c.details, source,
+    }))),
+  });
+
+  const { body: openRows } = await rest('system_incidents?status=eq.open&select=*');
+  const open = new Map((openRows || []).map((i) => [i.check_key, i]));
+
+  for (const c of checks) {
+    const incident = open.get(c.key);
+    if (c.status === 'ok') {
+      if (incident) {
+        await rest(`system_incidents?id=eq.${incident.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'resolved', resolved_at: now, updated_at: now, last_message: c.message }),
+        });
+        await alertAdmins(`Recovered: ${c.label}`, [
+          `${c.label} is working again after about ${minutesBetween(incident.started_at, now)} minutes.`,
+          `Last problem: ${incident.last_message || incident.title}`,
+        ]);
+      }
+      continue;
+    }
+    if (incident) {
+      await rest(`system_incidents?id=eq.${incident.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          last_message: c.message, updated_at: now,
+          severity: incident.severity === 'down' || c.status === 'down' ? 'down' : 'degraded',
+        }),
+      });
+      continue;
+    }
+    // Open only when it failed last time too (filters one-off blips), except a
+    // missing database function, which never fixes itself.
+    const persisted = previous.has(c.key) ? previous.get(c.key) !== 'ok' : false;
+    if (!persisted && c.key !== 'schema') continue;
+    try {
+      await rest('system_incidents', {
+        method: 'POST',
+        headers: { Prefer: 'return=minimal' },
+        body: JSON.stringify({ check_key: c.key, title: `${c.label}: ${c.status === 'down' ? 'not working' : 'degraded'}`, severity: c.status, last_message: c.message }),
+      });
+      await alertAdmins(`${c.status === 'down' ? 'Down' : 'Degraded'}: ${c.label}`, [
+        `${c.label} is ${c.status === 'down' ? 'NOT WORKING' : 'degraded'} since about ${new Date(now).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST.`,
+        String(c.message || ''),
+        'You will get another email when it recovers.',
+      ]);
+    } catch (error) {
+      // The unique index stops a second open incident if two runs overlap.
+      console.warn('incident insert skipped:', error?.message || error);
+    }
+  }
+
+  // Housekeeping: keep a week of check history.
+  if (source === 'cron') {
+    await rest(`system_health_checks?created_at=lt.${new Date(Date.now() - 7 * 86400_000).toISOString()}`, {
+      method: 'DELETE', headers: { Prefer: 'return=minimal' },
+    }).catch(() => null);
+  }
+
+  return checks;
+}
+
+async function healthCron(payload) {
+  const token = String(payload.token || '');
+  const { body } = await rest('system_monitor_config?id=eq.1&select=cron_token');
+  const expected = body?.[0]?.cron_token || '';
+  if (expected.length < 24 || token.length !== expected.length) throw new HttpError('Forbidden', 403);
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ token.charCodeAt(i);
+  if (diff !== 0) throw new HttpError('Forbidden', 403);
+  const checks = await runHealthChecks('cron');
+  return { success: true, checks: checks.length, problems: checks.filter((c) => c.status !== 'ok').length };
+}
+
+async function healthRun(admin) {
+  const checks = await runHealthChecks('manual');
+  return { success: true, checks };
+}
+
+async function healthStatus() {
+  return { success: true, health: await rpc('admin_health_overview') };
+}
+
+/** Cheap: for the sidebar badge and the Overview card header. */
+async function healthBrief() {
+  const [{ body: incidents }, { body: last }] = await Promise.all([
+    rest('system_incidents?status=eq.open&select=severity,title,started_at&order=started_at.desc'),
+    rest('system_health_checks?select=created_at&order=created_at.desc&limit=1'),
+  ]);
+  return {
+    success: true,
+    open_incidents: incidents || [],
+    worst: (incidents || []).some((i) => i.severity === 'down') ? 'down' : (incidents || []).length ? 'degraded' : 'ok',
+    last_run_at: last?.[0]?.created_at || null,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
@@ -1137,6 +1486,10 @@ Deno.serve(async (req) => {
   try {
     if (action === 'request_admin_password_link') {
       return json(await requestAdminPasswordLink(payload));
+    }
+    if (action === 'health_cron') {
+      // Called by pg_cron every 5 minutes with the token from system_monitor_config.
+      return json(await healthCron(payload));
     }
 
     const admin = await requireAdmin(req);
@@ -1174,6 +1527,10 @@ Deno.serve(async (req) => {
       case 'bulk_preview':        return json(await bulkPreview(payload));
       case 'bulk_apply':          return json(await bulkApply(admin, payload));
       case 'bulk_undo':           return json(await bulkUndo(admin, payload));
+      case 'health_run':          return json(await healthRun(admin));
+      case 'health_status':       return json(await healthStatus());
+      case 'health_brief':        return json(await healthBrief());
+      case 'invoice_document':    return json(await invoiceDocument(payload));
       default:                    return json({ success: false, error: `Unknown action "${action}"` }, 400);
     }
   } catch (error) {

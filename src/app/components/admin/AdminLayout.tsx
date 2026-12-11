@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
-import { LayoutDashboard, Users, ToggleRight, Megaphone, ScrollText, LogOut, Menu, X, ShieldCheck, ExternalLink, Bug, Layers } from 'lucide-react';
+import { LayoutDashboard, Users, ToggleRight, Megaphone, ScrollText, LogOut, Menu, X, ShieldCheck, ExternalLink, Bug, Layers, Activity } from 'lucide-react';
 import { adminApi } from '../../../lib/adminSupabase';
 import { BrandLockup } from '../brand/BrandLogo';
 import { useAdminSession } from './AdminApp';
 
 const NAV = [
   { to: '/admin', label: 'Overview', icon: LayoutDashboard, end: true },
+  { to: '/admin/health', label: 'System health', icon: Activity },
   { to: '/admin/errors', label: 'Live errors', icon: Bug },
   { to: '/admin/users', label: 'Users & companies', icon: Users },
   { to: '/admin/features', label: 'Feature switches', icon: ToggleRight },
@@ -19,6 +20,7 @@ export function AdminLayout() {
   const { email, signOut } = useAdminSession();
   const [open, setOpen] = useState(false);
   const [errorsLastHour, setErrorsLastHour] = useState(0);
+  const [incidents, setIncidents] = useState<{ count: number; worst: string }>({ count: 0, worst: 'ok' });
 
   // Red count next to "Live errors": open errors in the last hour.
   useEffect(() => {
@@ -26,6 +28,9 @@ export function AdminLayout() {
       if (document.visibilityState !== 'visible') return;
       adminApi<{ summary: { last_hour: number } }>('errors_summary')
         .then((r) => setErrorsLastHour(r.summary?.last_hour || 0))
+        .catch(() => undefined);
+      adminApi<{ open_incidents: unknown[]; worst: string }>('health_brief')
+        .then((r) => setIncidents({ count: r.open_incidents.length, worst: r.worst }))
         .catch(() => undefined);
     };
     load();
@@ -59,6 +64,14 @@ export function AdminLayout() {
               >
                 <item.icon className="w-4 h-4" />
                 <span className="flex-1">{item.label}</span>
+                {item.to === '/admin/health' && incidents.count > 0 && (
+                  <span
+                    className={`min-w-5 h-5 px-1.5 rounded-full text-white text-[11px] font-semibold inline-flex items-center justify-center ${incidents.worst === 'down' ? 'bg-red-500' : 'bg-amber-500'}`}
+                    title="Open incidents"
+                  >
+                    {incidents.count}
+                  </span>
+                )}
                 {item.to === '/admin/errors' && errorsLastHour > 0 && (
                   <span className="min-w-5 h-5 px-1.5 rounded-full bg-red-500 text-white text-[11px] font-semibold inline-flex items-center justify-center" title="Errors in the last hour">
                     {errorsLastHour > 99 ? '99+' : errorsLastHour}

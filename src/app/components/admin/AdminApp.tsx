@@ -13,6 +13,7 @@ import { AdminCommunication } from './AdminCommunication';
 import { AdminAuditLog } from './AdminAuditLog';
 import { AdminErrors } from './AdminErrors';
 import { AdminBulk } from './AdminBulk';
+import { AdminHealth } from './AdminHealth';
 
 type Status = 'loading' | 'signedOut' | 'ready';
 
@@ -105,6 +106,7 @@ export default function AdminApp() {
           <Route path="audit-log" element={<AdminAuditLog />} />
           <Route path="errors" element={<AdminErrors />} />
           <Route path="bulk" element={<AdminBulk />} />
+          <Route path="health" element={<AdminHealth />} />
         </Route>
         <Route path="*" element={<Navigate to="/admin" replace />} />
       </Routes>

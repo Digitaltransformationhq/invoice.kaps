@@ -3,6 +3,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { adminApi } from '../../../lib/adminSupabase';
 import { Button, Card, ErrorBox, PageHeader, Spinner, StatTile, inr, num } from './adminUi';
 import { LiveErrorsCard } from './AdminErrors';
+import { SystemHealthCard } from './AdminHealth';
 
 interface Overview {
   companies: number;
@@ -79,7 +80,10 @@ export function AdminOverview() {
   return (
     <>
       <PageHeader title="Overview" subtitle="The whole platform at a glance" actions={<Button onClick={load} busy={loading}>Refresh</Button>} />
-      <div className="mb-5"><LiveErrorsCard /></div>
+      <div className="space-y-4 mb-5">
+        <SystemHealthCard />
+        <LiveErrorsCard />
+      </div>
       {error && <ErrorBox message={error} onRetry={load} />}
       {!data && loading && <Spinner />}
       {data && (

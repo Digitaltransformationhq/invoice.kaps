@@ -1,8 +1,9 @@
 import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Lock, Search, Trash2, Upload, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Database, FileText, Lock, Search, Trash2, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { adminApi } from '../../../lib/adminSupabase';
 import { Badge, Button, ConfirmDialog, ErrorBox, Modal, Spinner, Toggle, fmtDate, humanize, inputClass, inr } from './adminUi';
+import { AdminInvoiceView } from './AdminInvoiceView';
 
 // ---------------------------------------------------------------------------
 // Table metadata (mirrors TABLES in supabase/functions/admin-api)
@@ -307,6 +308,9 @@ export function RecordTable({
   const [error, setError] = useState('');
   const [open, setOpen] = useState<Record<string, any> | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Record<string, any> | null>(null);
+  // Invoices open as the printed document, exactly as the user issued them.
+  const [printed, setPrinted] = useState<string | null>(null);
+  const isInvoice = table === 'invoices';
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -341,6 +345,8 @@ export function RecordTable({
     }, 300);
     return () => window.clearTimeout(timer);
   }, [search]);
+
+  const closePrinted = useCallback(() => setPrinted(null), []);
 
   const columns = meta?.columns?.length ? meta.columns : Object.keys(rows[0] || {}).filter((c) => !LOCKED.has(c)).slice(0, 6);
   const pk = meta?.pk || 'id';
@@ -387,9 +393,22 @@ export function RecordTable({
             </thead>
             <tbody>
               {rows.map((row) => (
-                <tr key={row[pk]} className="border-b border-border last:border-0 hover:bg-muted/40 cursor-pointer" onClick={() => setOpen(row)}>
+                <tr
+                  key={row[pk]}
+                  className="border-b border-border last:border-0 hover:bg-muted/40 cursor-pointer"
+                  onClick={() => (isInvoice && !editable ? setPrinted(row.id) : setOpen(row))}
+                >
                   {columns.map((c) => <td key={c} className="px-3 py-2 whitespace-nowrap">{formatCell(table, c, row[c])}</td>)}
-                  <td className="px-3 py-2 text-right">
+                  <td className="px-3 py-2 text-right whitespace-nowrap">
+                    {isInvoice && !editable && (
+                      <button
+                        className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted"
+                        onClick={(e) => { e.stopPropagation(); setOpen(row); }}
+                        title="Stored data"
+                      >
+                        <Database className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                     {editable && (
                       <button
                         className="p-1 rounded text-muted-foreground hover:text-red-600 hover:bg-red-50"
@@ -413,6 +432,13 @@ export function RecordTable({
       {open && (
         <Modal title={`${meta?.label || table}${editable ? ' · editing' : ' · read-only'}`} onClose={() => setOpen(null)} wide>
           <div className="space-y-6">
+            {isInvoice && (
+              <div className="flex justify-end -mt-1">
+                <Button onClick={() => { const id = open.id; setOpen(null); setPrinted(id); }}>
+                  <FileText className="w-3.5 h-3.5" /> View as printed
+                </Button>
+              </div>
+            )}
             <RecordEditor
               table={table}
               row={open}
@@ -436,6 +462,8 @@ export function RecordTable({
           </div>
         </Modal>
       )}
+
+      {printed && <AdminInvoiceView invoiceId={printed} onClose={closePrinted} />}
 
       {confirmDelete && (
         <ConfirmDialog
