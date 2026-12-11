@@ -140,7 +140,7 @@ export function AdminBulk() {
 
   return (
     <>
-      <PageHeader title="Bulk changes" subtitle="Change one invoice setting for every company at once, or for the ones you pick. Every change can be undone." />
+      <PageHeader eyebrow="Control" title="Bulk changes" subtitle="Change one invoice setting for every company at once, or for the ones you pick. Every change can be undone." />
       {error && <ErrorBox message={error} />}
       {!error && !columns.length ? <Spinner /> : null}
       {columns.length > 0 && (

@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { Activity, CheckCircle2, CircleAlert, Loader2, OctagonAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { adminApi } from '../../../lib/adminSupabase';
-import { Badge, Button, Card, ErrorBox, LiveTag, PageHeader, Spinner, fmtDate, timeAgo, useLiveRefresh } from './adminUi';
+import { Badge, Button, Card, ErrorBox, IconTile, LiveTag, PageHeader, Spinner, fmtDate, surface, timeAgo, useLiveRefresh } from './adminUi';
 import { LiveDot } from './AdminErrors';
 
 type Status = 'ok' | 'degraded' | 'down';
@@ -123,12 +123,14 @@ export function SystemHealthCard() {
   const problems = data?.checks.filter((c) => c.status !== 'ok') || [];
 
   return (
-    <section className={`bg-card border rounded-xl ${overall === 'down' ? 'border-red-300' : overall === 'degraded' ? 'border-amber-300' : 'border-border'}`}>
-      <header className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-border">
-        <h2 className="text-sm font-semibold inline-flex items-center gap-2"><Activity className="w-4 h-4" /> System health</h2>
+    <section className={surface(overall === 'down' ? 'danger' : overall === 'degraded' ? 'warning' : 'default')}>
+      <header className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-violet-100 dark:border-violet-400/10">
+        <h2 className="text-[14px] font-semibold tracking-tight inline-flex items-center gap-2.5">
+          <IconTile tone={overall === 'down' ? 'red' : overall === 'degraded' ? 'amber' : 'violet'} size="sm"><Activity /></IconTile> System health
+        </h2>
         <div className="flex items-center gap-3 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1.5"><LiveDot on={!error} /> {data?.last_run_at ? `checked ${timeAgo(data.last_run_at)}` : 'no checks yet'}</span>
-          <Link to="/admin/health" className="text-accent hover:underline">Details</Link>
+          <Link to="/admin/health" className="font-semibold text-accent hover:underline">Details</Link>
         </div>
       </header>
       <div className="p-5">
@@ -232,6 +234,7 @@ export function AdminHealth() {
   return (
     <>
       <PageHeader
+        eyebrow="Monitor"
         title="System health"
         subtitle="Checked automatically every 5 minutes. You get an email when something breaks and when it recovers."
         actions={running

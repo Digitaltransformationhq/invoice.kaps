@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
-import { ArrowLeft, Ban, CheckCircle2, Eye, KeyRound, LifeBuoy, Mail, PlayCircle, ShieldAlert, Trash2, Wrench } from 'lucide-react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { ArrowLeft, Ban, CheckCircle2, Eye, FileText, IndianRupee, KeyRound, LifeBuoy, Mail, PlayCircle, ShieldAlert, Trash2, Users, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
 import { adminApi } from '../../../lib/adminSupabase';
 import {
-  Badge, Button, Card, ConfirmDialog, ErrorBox, LiveTag, Modal, Spinner, StatTile, fmtDate, inputClass, inr, num, timeAgo, useLiveRefresh,
+  Badge, Button, Card, ConfirmDialog, ErrorBox, LiveTag, Modal, Spinner, StatTile, fmtDate, inputClass, inr, num, surface, timeAgo, useLiveRefresh,
 } from './adminUi';
 import { DataBrowser, RecordEditor } from './AdminData';
 import { FEATURE_LABELS, featureOrder } from './AdminFeatures';
@@ -55,9 +55,20 @@ export function AdminUserDetail() {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<Tab>('account');
+  const [params, setParams] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => (TABS.some((t) => t.key === params.get('tab')) ? params.get('tab') as Tab : 'account'));
   const [busy, setBusy] = useState('');
-  const [dialog, setDialog] = useState<null | 'suspend' | 'delete' | 'password' | 'email' | 'assist'>(null);
+  // Arriving from the quick finder's "Help … now" opens the help dialog.
+  const [dialog, setDialog] = useState<null | 'suspend' | 'delete' | 'password' | 'email' | 'assist'>(() => (params.get('help') ? 'assist' : null));
+
+  useEffect(() => {
+    if (params.get('help')) {
+      setDialog('assist');
+      const next = new URLSearchParams(params);
+      next.delete('help');
+      setParams(next, { replace: true });
+    }
+  }, [params, setParams]);
   const [newPassword, setNewPassword] = useState('');
   const [newEmail, setNewEmail] = useState('');
 
@@ -105,41 +116,62 @@ export function AdminUserDetail() {
 
   return (
     <>
-      <Link to="/admin/users" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground mb-3">
+      <Link to="/admin/users" className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-accent mb-3">
         <ArrowLeft className="w-3.5 h-3.5" /> All users
       </Link>
 
-      <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-lg border border-border bg-muted/40 flex items-center justify-center overflow-hidden">
-            {company.company_logo ? <img src={company.company_logo} alt="" className="max-w-full max-h-full object-contain" /> : <span className="text-lg font-semibold text-muted-foreground">{String(company.company_name || '?')[0]}</span>}
+      {/* Profile card: who this is, their state, and the fixes needed most often. */}
+      <section className={`${surface(suspended ? 'danger' : 'default')} overflow-hidden mb-5`}>
+        <div className="h-1.5 bg-gradient-to-r from-violet-600 via-violet-400 to-sky-400" />
+        <div className="p-5 flex flex-col lg:flex-row lg:items-center gap-4">
+          <div className="flex items-center gap-4 min-w-0 flex-1">
+            <div className="w-14 h-14 rounded-xl border border-violet-200 dark:border-violet-400/25 bg-violet-50 dark:bg-violet-500/10 flex items-center justify-center overflow-hidden flex-shrink-0">
+              {company.company_logo
+                ? <img src={company.company_logo} alt="" className="max-w-full max-h-full object-contain" />
+                : <span className="text-xl font-semibold text-violet-600 dark:text-violet-300">{String(company.company_name || '?')[0]}</span>}
+            </div>
+            <div className="min-w-0">
+              <div className="text-[11px] uppercase tracking-[0.16em] font-semibold text-accent/80">Account</div>
+              <h1 className="text-[22px] font-semibold tracking-tight truncate">{company.company_name}</h1>
+              <div className="text-sm text-muted-foreground truncate">
+                {owner?.full_name || '—'} · {auth?.email || owner?.email || company.email}
+                {company.phone ? ` · ${company.phone}` : ''}
+                {company.gstin ? ` · ${company.gstin}` : ''}
+              </div>
+              <div className="flex flex-wrap gap-1 mt-2">
+                {suspended ? <Badge tone="red">Suspended</Badge> : <Badge tone="green">Active</Badge>}
+                {auth && !auth.email_confirmed_at && <Badge tone="amber">Email unconfirmed</Badge>}
+                {mpinLocked && <Badge tone="red">MPIN locked</Badge>}
+                {detail.settings?.taxpayer_type === 'composition' && <Badge tone="blue">Composition</Badge>}
+                {mpin && !mpinLocked && <Badge tone="violet">MPIN set</Badge>}
+                <Badge>Last seen {timeAgo(auth?.last_sign_in_at)}</Badge>
+              </div>
+            </div>
           </div>
-          <div>
-            <h1 className="text-xl font-semibold">{company.company_name}</h1>
-            <div className="text-sm text-muted-foreground">
-              {owner?.full_name || '—'} · {auth?.email || owner?.email || company.email}
-              {company.gstin ? ` · ${company.gstin}` : ''}
-            </div>
-            <div className="flex flex-wrap gap-1 mt-1.5">
-              {suspended ? <Badge tone="red">Suspended</Badge> : <Badge tone="green">Active</Badge>}
-              {auth && !auth.email_confirmed_at && <Badge tone="amber">Email unconfirmed</Badge>}
-              {detail.settings?.taxpayer_type === 'composition' && <Badge tone="blue">Composition</Badge>}
-              {mpin && <Badge tone="violet">MPIN set</Badge>}
-            </div>
+          <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+            <LiveTag />
+            <Button onClick={() => setTab('view')}><Eye className="w-3.5 h-3.5" /> View as user</Button>
+            <Button variant="primary" onClick={() => setDialog('assist')}><LifeBuoy className="w-3.5 h-3.5" /> Help this user</Button>
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          <LiveTag />
-          <Button variant="primary" onClick={() => setDialog('assist')}><LifeBuoy className="w-3.5 h-3.5" /> Help this user</Button>
-        </div>
-      </div>
 
-      <div className="flex gap-1 border-b border-border mb-4 overflow-x-auto">
+        {/* Quick fixes: only the ones that apply right now. */}
+        {(mpinLocked || (auth && !auth.email_confirmed_at) || suspended) && (
+          <div className="px-5 py-3 border-t border-violet-100 dark:border-violet-400/10 bg-amber-50/60 dark:bg-amber-500/5 flex flex-wrap items-center gap-2 text-sm">
+            <span className="inline-flex items-center gap-1.5 font-medium text-amber-800 dark:text-amber-300 mr-1"><Wrench className="w-3.5 h-3.5" /> Quick fixes</span>
+            {mpinLocked && <Button busy={busy === 'unlock'} onClick={() => run('unlock', 'mpin', { mode: 'unlock' }, 'MPIN unlocked')}><KeyRound className="w-3.5 h-3.5" /> Unlock their MPIN</Button>}
+            {auth && !auth.email_confirmed_at && <Button busy={busy === 'confirm'} onClick={() => run('confirm', 'confirm_email', {}, 'Email marked as confirmed')}><CheckCircle2 className="w-3.5 h-3.5" /> Confirm their email</Button>}
+            {suspended && <Button onClick={() => setDialog('suspend')}><PlayCircle className="w-3.5 h-3.5" /> Reactivate account</Button>}
+          </div>
+        )}
+      </section>
+
+      <div className="inline-flex max-w-full gap-1 p-1 mb-5 rounded-xl bg-violet-100/60 dark:bg-violet-500/10 overflow-x-auto">
         {TABS.map((t) => (
           <button
             key={t.key}
             onClick={() => setTab(t.key)}
-            className={`px-3.5 py-2 text-sm whitespace-nowrap border-b-2 -mb-px transition-colors ${tab === t.key ? 'border-accent text-foreground font-medium' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+            className={`px-3.5 h-8 rounded-lg text-[13px] whitespace-nowrap transition-all ${tab === t.key ? 'bg-card text-foreground font-semibold shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
           >
             {t.label}
           </button>
@@ -148,7 +180,7 @@ export function AdminUserDetail() {
 
       {tab === 'account' && (
         <div className="grid lg:grid-cols-2 gap-4">
-          <Card title="Login">
+          <Card title="Login" subtitle="How this person signs in">
             <Row label="Login email">{auth?.email || '—'}</Row>
             <Row label="Email confirmed">{auth?.email_confirmed_at ? fmtDate(auth.email_confirmed_at, true) : 'No'}</Row>
             <Row label="Joined">{fmtDate(auth?.created_at || company.created_at, true)}</Row>
@@ -160,7 +192,7 @@ export function AdminUserDetail() {
             <Row label="Suspended">{suspended ? 'Yes' : 'No'}</Row>
           </Card>
 
-          <Card title="Actions">
+          <Card title="Fix sign-in problems" subtitle="For a user who can't get in">
             <div className="grid sm:grid-cols-2 gap-2">
               <Button busy={busy === 'reset'} onClick={() => run('reset', 'send_user_reset', {}, 'Password reset email sent')}>
                 <Mail className="w-3.5 h-3.5" /> Email reset link
@@ -180,6 +212,11 @@ export function AdminUserDetail() {
               <Button disabled={!mpin} busy={busy === 'clear'} onClick={() => run('clear', 'mpin', { mode: 'clear' }, 'MPIN removed. They can set a new one.')}>
                 <KeyRound className="w-3.5 h-3.5" /> Remove MPIN
               </Button>
+            </div>
+            <div className="mt-4 pt-4 border-t border-violet-100 dark:border-violet-400/10">
+              <div className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground mb-2">Account</div>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-2">
               <Button variant={suspended ? 'primary' : 'secondary'} onClick={() => setDialog('suspend')}>
                 {suspended ? <><PlayCircle className="w-3.5 h-3.5" /> Reactivate account</> : <><Ban className="w-3.5 h-3.5" /> Suspend account</>}
               </Button>
@@ -191,10 +228,10 @@ export function AdminUserDetail() {
 
           <Card title="Usage" className="lg:col-span-2">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <StatTile label="Invoices" value={num(stats?.invoices)} hint={`${num(stats?.issued_invoices)} issued · last ${timeAgo(stats?.last_invoice_at)}`} />
-              <StatTile label="Billed" value={inr(stats?.billed_total)} />
-              <StatTile label="Customers · Items" value={`${num(stats?.customers)} · ${num(stats?.items)}`} />
-              <StatTile label="Quotations · Auditors" value={`${num(stats?.quotations)} · ${num(stats?.auditors)}`} />
+              <StatTile label="Invoices" icon={<FileText />} value={num(stats?.invoices)} hint={`${num(stats?.issued_invoices)} issued · last ${timeAgo(stats?.last_invoice_at)}`} />
+              <StatTile label="Billed" icon={<IndianRupee />} tone="green" value={inr(stats?.billed_total)} />
+              <StatTile label="Customers · Items" icon={<Users />} tone="sky" value={`${num(stats?.customers)} · ${num(stats?.items)}`} />
+              <StatTile label="Quotations · Auditors" icon={<ShieldAlert />} tone="amber" value={`${num(stats?.quotations)} · ${num(stats?.auditors)}`} />
             </div>
           </Card>
         </div>

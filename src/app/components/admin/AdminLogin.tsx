@@ -63,19 +63,19 @@ export function AdminLogin() {
   };
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center p-4">
+    <div className="min-h-screen bg-background flex items-center justify-center p-4 bg-[radial-gradient(ellipse_at_top,rgba(139,92,246,0.16),transparent_60%)]">
       <div className="w-full max-w-sm">
         <div className="flex items-center gap-3 mb-6 justify-center">
           <BrandMark className="h-10 w-10" />
           <div>
             <div className="text-base font-semibold">GSTInvoice Pro</div>
-            <div className="text-xs text-muted-foreground flex items-center gap-1">
+            <div className="text-[11px] uppercase tracking-[0.16em] font-semibold text-accent/80 flex items-center gap-1">
               <ShieldCheck className="w-3.5 h-3.5" /> Platform admin
             </div>
           </div>
         </div>
 
-        <div className="bg-card border border-border rounded-xl p-6 shadow-sm">
+        <div className="bg-card border border-violet-200 dark:border-violet-400/25 rounded-2xl p-6 shadow-[0_24px_64px_-24px_rgba(31,27,71,0.35)]">
           {mode === 'signin' ? (
             <form onSubmit={signIn} className="space-y-4">
               <h1 className="text-lg font-semibold">Sign in</h1>

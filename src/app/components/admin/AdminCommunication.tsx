@@ -344,7 +344,7 @@ export function AdminCommunication() {
   const companies = useCompanies();
   return (
     <>
-      <PageHeader title="Communication" subtitle="Talk to your users inside the app and by email" />
+      <PageHeader eyebrow="Assist" title="Communication" subtitle="Talk to your users inside the app and by email" />
       <div className="grid xl:grid-cols-2 gap-4 items-start">
         <Announcements companies={companies} />
         <div className="space-y-4">

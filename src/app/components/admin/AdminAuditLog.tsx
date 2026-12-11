@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Search } from 'lucide-react';
 import { adminApi } from '../../../lib/adminSupabase';
-import { Badge, Button, ErrorBox, LiveTag, PageHeader, Spinner, fmtDate, humanize, inputClass, useLiveRefresh } from './adminUi';
+import { Badge, Button, ErrorBox, LiveTag, PageHeader, Spinner, fmtDate, humanize, inputClass, surface, tableHeadClass, useLiveRefresh } from './adminUi';
 
 export interface AuditRow {
   id: string;
@@ -61,7 +61,7 @@ export function AuditEntry({ entry, showCompany = false }: { entry: AuditRow; sh
       {open && (
         <div className="mt-2 border border-border rounded-lg overflow-x-auto">
           <table className="w-full text-xs">
-            <thead className="bg-muted/40 text-muted-foreground">
+            <thead className={tableHeadClass}>
               <tr><th className="px-3 py-1.5 text-left font-medium">Field</th><th className="px-3 py-1.5 text-left font-medium">Before</th><th className="px-3 py-1.5 text-left font-medium">After</th></tr>
             </thead>
             <tbody>
@@ -118,7 +118,7 @@ export function AdminAuditLog() {
 
   return (
     <>
-      <PageHeader title="Audit log" subtitle="Every change made from the admin panel, newest first" actions={<LiveTag />} />
+      <PageHeader eyebrow="Records" title="Audit log" subtitle="Every change made from the admin panel, newest first" actions={<LiveTag />} />
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div className="relative w-full sm:w-72">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
@@ -134,7 +134,7 @@ export function AdminAuditLog() {
       {loading && !entries.length ? (
         <Spinner />
       ) : (
-        <div className="bg-card border border-border rounded-xl px-5 divide-y divide-border">
+        <div className={`${surface()} px-5 divide-y divide-violet-100 dark:divide-violet-400/10`}>
           {entries.map((entry) => <AuditEntry key={entry.id} entry={entry} showCompany />)}
           {!entries.length && <p className="py-10 text-center text-sm text-muted-foreground">Nothing logged yet.</p>}
         </div>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ArrowDown, ArrowUp, Download, Search } from 'lucide-react';
 import { adminApi } from '../../../lib/adminSupabase';
-import { Badge, Button, ErrorBox, LiveTag, PageHeader, Spinner, fmtDate, inputClass, inr, num, timeAgo, useLiveRefresh } from './adminUi';
+import { Badge, Button, ErrorBox, LiveTag, PageHeader, Spinner, fmtDate, inputClass, inr, num, surface, tableHeadClass, timeAgo, useLiveRefresh } from './adminUi';
 
 export interface AdminUserRow {
   company_id: string;
@@ -151,6 +151,7 @@ export function AdminUsers() {
   return (
     <>
       <PageHeader
+        eyebrow="Assist"
         title="Users & companies"
         subtitle={`${num(rows.length)} companies on the platform`}
         actions={
@@ -171,7 +172,7 @@ export function AdminUsers() {
             <button
               key={f.key}
               onClick={() => setFilter(f.key)}
-              className={`h-8 px-3 rounded-full text-xs border transition-colors ${filter === f.key ? 'bg-accent text-white border-accent' : 'border-border hover:bg-muted'}`}
+              className={`h-8 px-3 rounded-full text-xs font-medium border transition-colors ${filter === f.key ? 'bg-accent text-white border-accent shadow-[0_6px_18px_-8px_rgba(139,92,246,0.8)]' : 'bg-card border-violet-200 dark:border-violet-400/25 hover:bg-violet-50 dark:hover:bg-violet-500/10'}`}
             >
               {f.label} <span className="opacity-70 tabular-nums">{counts[f.key]}</span>
             </button>
@@ -183,9 +184,9 @@ export function AdminUsers() {
       {loading && !rows.length ? (
         <Spinner />
       ) : (
-        <div className="bg-card border border-border rounded-xl overflow-x-auto">
+        <div className={`${surface()} overflow-x-auto`}>
           <table className="w-full text-[13px]">
-            <thead className="text-xs text-muted-foreground border-b border-border bg-muted/40">
+            <thead className={tableHeadClass}>
               <tr>
                 {sortHeader('company_name', 'Company / owner')}
                 <th className="px-3 py-2.5 text-left font-medium">Contact</th>
@@ -201,11 +202,18 @@ export function AdminUsers() {
                 <tr
                   key={row.company_id}
                   onClick={() => navigate(`/admin/users/${row.company_id}`)}
-                  className="border-b border-border last:border-0 hover:bg-muted/40 cursor-pointer"
+                  className="border-b border-violet-100 dark:border-violet-400/10 last:border-0 hover:bg-violet-50/70 dark:hover:bg-violet-500/[0.08] cursor-pointer transition-colors"
                 >
                   <td className="px-3 py-2.5">
-                    <div className="font-medium text-foreground">{row.company_name || '—'}</div>
-                    <div className="text-xs text-muted-foreground">{row.owner_name || '—'}{row.gstin ? ` · ${row.gstin}` : ''}</div>
+                    <div className="flex items-center gap-3">
+                      <span className={`w-8 h-8 rounded-lg flex-shrink-0 inline-flex items-center justify-center text-[13px] font-semibold ${isSuspended(row) ? 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300' : 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300'}`}>
+                        {String(row.company_name || '?')[0].toUpperCase()}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-medium text-foreground">{row.company_name || '—'}</div>
+                        <div className="text-xs text-muted-foreground">{row.owner_name || '—'}{row.gstin ? ` · ${row.gstin}` : ''}</div>
+                      </div>
+                    </div>
                   </td>
                   <td className="px-3 py-2.5">
                     <div className="truncate max-w-[220px]">{row.email || '—'}</div>

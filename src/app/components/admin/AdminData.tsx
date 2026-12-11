@@ -2,7 +2,7 @@ import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 're
 import { ChevronLeft, ChevronRight, Database, FileText, Lock, Search, Trash2, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { adminApi } from '../../../lib/adminSupabase';
-import { Badge, Button, ConfirmDialog, ErrorBox, Modal, Spinner, Toggle, fmtDate, humanize, inputClass, inr, useLiveRefresh } from './adminUi';
+import { Badge, Button, ConfirmDialog, ErrorBox, Modal, Spinner, Toggle, fmtDate, humanize, inputClass, inr, tableHeadClass, useLiveRefresh } from './adminUi';
 import { AdminInvoiceView } from './AdminInvoiceView';
 import { AppSelect } from '../common/AppSelect';
 import { INVOICE_TEMPLATES } from '../../../lib/invoiceTemplates';
@@ -505,9 +505,9 @@ export function RecordTable({
       {loading && !rows.length ? (
         <Spinner />
       ) : (
-        <div className="border border-border rounded-lg overflow-x-auto">
+        <div className="border border-violet-200/80 dark:border-violet-400/20 rounded-xl overflow-x-auto">
           <table className="w-full text-[13px]">
-            <thead className="text-xs text-muted-foreground bg-muted/40 border-b border-border">
+            <thead className={tableHeadClass}>
               <tr>
                 {columns.map((c) => <th key={c} className="px-3 py-2 text-left font-medium whitespace-nowrap">{humanize(c)}</th>)}
                 <th className="px-3 py-2 w-10" />
@@ -517,7 +517,7 @@ export function RecordTable({
               {rows.map((row) => (
                 <tr
                   key={row[pk]}
-                  className="border-b border-border last:border-0 hover:bg-muted/40 cursor-pointer"
+                  className="border-b border-violet-100 dark:border-violet-400/10 last:border-0 hover:bg-violet-50/70 dark:hover:bg-violet-500/[0.08] cursor-pointer transition-colors"
                   onClick={() => (isInvoice && !editable ? setPrinted(row.id) : setOpen(row))}
                 >
                   {columns.map((c) => <td key={c} className="px-3 py-2 whitespace-nowrap">{formatCell(table, c, row[c])}</td>)}

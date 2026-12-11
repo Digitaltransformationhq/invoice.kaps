@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { adminApi } from '../../../lib/adminSupabase';
 import { AssistDialog } from './AdminAssist';
 import {
-  Badge, Button, Card, ConfirmDialog, ErrorBox, LiveDot, LiveTag, Modal, PageHeader, Spinner, fmtDate, inputClass, num, timeAgo, useLiveRefresh,
+  Badge, Button, Card, ConfirmDialog, ErrorBox, IconTile, LiveDot, LiveTag, Modal, PageHeader, Spinner, fmtDate, inputClass, num, surface, tableHeadClass, timeAgo, useLiveRefresh,
 } from './adminUi';
 
 // ---------------------------------------------------------------------------
@@ -88,15 +88,17 @@ export function LiveErrorsCard() {
   }, [load]);
   usePolling(load, 15_000);
 
-  const tone = !summary ? 'border-border' : summary.crashes_24h > 0 ? 'border-red-300' : summary.last_hour > 0 ? 'border-amber-300' : 'border-border';
+  const tone = !summary ? 'default' : summary.crashes_24h > 0 ? 'danger' : summary.last_hour > 0 ? 'warning' : 'default';
 
   return (
-    <section className={`bg-card border rounded-xl ${tone}`}>
-      <header className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-border">
-        <h2 className="text-sm font-semibold inline-flex items-center gap-2"><Bug className="w-4 h-4" /> Live errors in user accounts</h2>
+    <section className={surface(tone)}>
+      <header className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-violet-100 dark:border-violet-400/10">
+        <h2 className="text-[14px] font-semibold tracking-tight inline-flex items-center gap-2.5">
+          <IconTile tone={tone === 'danger' ? 'red' : tone === 'warning' ? 'amber' : 'violet'} size="sm"><Bug /></IconTile> Live errors in user accounts
+        </h2>
         <div className="flex items-center gap-3 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1.5"><LiveDot on={!error} /> {updated ? `updated ${updated.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : 'connecting…'}</span>
-          <Link to="/admin/errors" className="text-accent hover:underline">Open all</Link>
+          <Link to="/admin/errors" className="font-semibold text-accent hover:underline">Open all</Link>
         </div>
       </header>
       <div className="p-5">
@@ -166,8 +168,8 @@ export function LiveErrorsCard() {
 
 function Metric({ label, value, alert = false }: { label: string; value: number; alert?: boolean }) {
   return (
-    <div className="border border-border rounded-lg px-3 py-2">
-      <div className="text-[11px] text-muted-foreground">{label}</div>
+    <div className={`rounded-xl border px-3 py-2 ${alert ? 'border-red-200 bg-red-50/60 dark:border-red-500/30 dark:bg-red-500/10' : 'border-violet-100 bg-violet-50/40 dark:border-violet-400/15 dark:bg-violet-500/[0.04]'}`}>
+      <div className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
       <div className={`text-xl font-semibold tabular-nums ${alert ? 'text-red-600' : ''}`}>{num(value)}</div>
     </div>
   );
@@ -395,6 +397,7 @@ export function AdminErrors() {
   return (
     <>
       <PageHeader
+        eyebrow="Monitor"
         title="Live errors"
         subtitle="Errors your users hit, grouped into issues. Updates live."
         actions={
@@ -433,9 +436,9 @@ export function AdminErrors() {
       {loading && !groups.length ? (
         <Spinner />
       ) : (
-        <div className="bg-card border border-border rounded-xl overflow-x-auto">
+        <div className={`${surface()} overflow-x-auto`}>
           <table className="w-full text-[13px]">
-            <thead className="text-xs text-muted-foreground border-b border-border bg-muted/40">
+            <thead className={tableHeadClass}>
               <tr>
                 <th className="px-3 py-2.5 text-left font-medium">Issue</th>
                 <th className="px-3 py-2.5 text-right font-medium">Times</th>
@@ -446,7 +449,7 @@ export function AdminErrors() {
             </thead>
             <tbody>
               {groups.map((g) => (
-                <tr key={g.fingerprint} className="border-b border-border last:border-0 hover:bg-muted/40 cursor-pointer" onClick={() => setParams({ issue: g.fingerprint })}>
+                <tr key={g.fingerprint} className="border-b border-violet-100 dark:border-violet-400/10 last:border-0 hover:bg-violet-50/70 dark:hover:bg-violet-500/[0.08] cursor-pointer transition-colors" onClick={() => setParams({ issue: g.fingerprint })}>
                   <td className="px-3 py-2.5 max-w-[520px]">
                     <div className="flex items-center gap-2 mb-0.5">
                       <KindBadge kind={g.kind} />

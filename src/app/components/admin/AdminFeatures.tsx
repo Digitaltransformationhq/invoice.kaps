@@ -73,6 +73,7 @@ export function AdminFeatures() {
   return (
     <>
       <PageHeader
+        eyebrow="Control"
         title="Feature switches"
         subtitle="Turn app modules on or off for everyone. Per-company overrides live on each user's Features tab."
         actions={<LiveTag />}

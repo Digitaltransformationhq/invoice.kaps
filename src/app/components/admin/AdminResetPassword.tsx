@@ -60,8 +60,8 @@ export function AdminResetPassword() {
   };
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center p-4">
-      <div className="w-full max-w-sm bg-card border border-border rounded-xl p-6 shadow-sm">
+    <div className="min-h-screen bg-background flex items-center justify-center p-4 bg-[radial-gradient(ellipse_at_top,rgba(139,92,246,0.16),transparent_60%)]">
+      <div className="w-full max-w-sm bg-card border border-violet-200 dark:border-violet-400/25 rounded-2xl p-6 shadow-[0_24px_64px_-24px_rgba(31,27,71,0.35)]">
         {dead ? (
           <div className="space-y-4">
             <h1 className="text-lg font-semibold">Link not usable</h1>

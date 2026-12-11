@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
-import { Loader2, X } from 'lucide-react';
+import { AlertTriangle, Loader2, X } from 'lucide-react';
 
 /**
  * Keeps a page live: calls `callback` every `ms` while the tab is visible, and
@@ -89,27 +89,84 @@ export function humanize(column: string) {
     .replace(/^./, (c) => c.toUpperCase());
 }
 
-export function Card({ title, actions, children, className = '' }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
+// ---------------------------------------------------------------------------
+// Look: the app's own design language (violet-tinted surfaces, uppercase
+// eyebrows, gradient icon tiles), so the admin panel feels like the product.
+// ---------------------------------------------------------------------------
+
+export type Tone = 'default' | 'danger' | 'warning' | 'success';
+
+const SURFACE_BORDER: Record<Tone, string> = {
+  default: 'border-violet-200/80 dark:border-violet-400/20',
+  danger: 'border-red-300 dark:border-red-500/40 ring-1 ring-red-500/10',
+  warning: 'border-amber-300 dark:border-amber-500/40 ring-1 ring-amber-500/10',
+  success: 'border-emerald-300 dark:border-emerald-500/40',
+};
+
+/** The card surface used everywhere in the admin panel. */
+export const surface = (tone: Tone = 'default') =>
+  `bg-card border ${SURFACE_BORDER[tone]} rounded-xl shadow-[0_1px_2px_rgba(139,92,246,0.06)]`;
+
+/** Table header row, styled like the app's tables. */
+export const tableHeadClass =
+  'bg-violet-100/70 dark:bg-violet-500/15 text-[10.5px] font-semibold tracking-wider uppercase text-violet-700 dark:text-violet-300';
+
+export function Card({
+  title, subtitle, icon, actions, children, className = '', tone = 'default', flush = false,
+}: {
+  title?: ReactNode;
+  subtitle?: ReactNode;
+  icon?: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+  className?: string;
+  tone?: Tone;
+  /** No inner padding (for lists and tables that run edge to edge). */
+  flush?: boolean;
+}) {
   return (
-    <section className={`bg-card border border-border rounded-xl ${className}`}>
+    <section className={`${surface(tone)} ${className}`}>
       {(title || actions) && (
-        <header className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-border">
-          <h2 className="text-sm font-semibold text-foreground">{title}</h2>
-          {actions && <div className="flex items-center gap-2">{actions}</div>}
+        <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-b border-violet-100 dark:border-violet-400/10">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {icon && <IconTile tone={tone === 'default' ? 'violet' : tone === 'danger' ? 'red' : tone === 'warning' ? 'amber' : 'green'} size="sm">{icon}</IconTile>}
+            <div className="min-w-0">
+              <h2 className="text-[14px] font-semibold tracking-tight text-foreground">{title}</h2>
+              {subtitle && <p className="text-xs text-muted-foreground mt-0.5">{subtitle}</p>}
+            </div>
+          </div>
+          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </header>
       )}
-      <div className="p-5">{children}</div>
+      <div className={flush ? '' : 'p-5'}>{children}</div>
     </section>
   );
+}
+
+type IconTone = 'violet' | 'sky' | 'amber' | 'red' | 'green' | 'slate';
+
+const ICON_TILE: Record<IconTone, string> = {
+  violet: 'bg-gradient-to-br from-violet-500/15 to-violet-700/5 text-violet-600 dark:text-violet-300 ring-violet-500/20',
+  sky: 'bg-gradient-to-br from-sky-500/15 to-sky-700/5 text-sky-600 dark:text-sky-300 ring-sky-500/20',
+  amber: 'bg-gradient-to-br from-amber-500/15 to-amber-700/5 text-amber-600 dark:text-amber-300 ring-amber-500/20',
+  red: 'bg-gradient-to-br from-red-500/15 to-red-700/5 text-red-600 dark:text-red-300 ring-red-500/20',
+  green: 'bg-gradient-to-br from-emerald-500/15 to-emerald-700/5 text-emerald-600 dark:text-emerald-300 ring-emerald-500/20',
+  slate: 'bg-gradient-to-br from-slate-500/15 to-slate-700/5 text-slate-600 dark:text-slate-300 ring-slate-500/20',
+};
+
+/** The small gradient square an icon sits in, as on the app's dashboard. */
+export function IconTile({ tone = 'violet', size = 'md', children }: { tone?: IconTone; size?: 'sm' | 'md' | 'lg'; children: ReactNode }) {
+  const box = size === 'sm' ? 'h-7 w-7 [&>svg]:w-3.5 [&>svg]:h-3.5' : size === 'lg' ? 'h-11 w-11 [&>svg]:w-5 [&>svg]:h-5' : 'h-9 w-9 [&>svg]:w-4 [&>svg]:h-4';
+  return <span className={`${box} flex-shrink-0 rounded-lg ring-1 inline-flex items-center justify-center ${ICON_TILE[tone]}`}>{children}</span>;
 }
 
 type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
 
 const BUTTON_STYLES: Record<ButtonVariant, string> = {
-  primary: 'bg-accent text-white hover:bg-accent/90',
-  secondary: 'bg-background border border-border text-foreground hover:bg-muted',
-  danger: 'bg-red-600 text-white hover:bg-red-700',
-  ghost: 'text-foreground hover:bg-muted',
+  primary: 'bg-accent text-white hover:bg-accent/90 shadow-[0_6px_18px_-8px_rgba(139,92,246,0.7)]',
+  secondary: 'bg-card border border-violet-200 dark:border-violet-400/25 text-foreground hover:bg-violet-50 hover:border-violet-300 dark:hover:bg-violet-500/10',
+  danger: 'bg-red-600 text-white hover:bg-red-700 shadow-[0_6px_18px_-8px_rgba(220,38,38,0.6)]',
+  ghost: 'text-foreground hover:bg-violet-50 dark:hover:bg-violet-500/10',
 };
 
 export function Button({
@@ -141,17 +198,17 @@ export function Button({
 type BadgeTone = 'green' | 'red' | 'amber' | 'gray' | 'violet' | 'blue';
 
 const BADGE_STYLES: Record<BadgeTone, string> = {
-  green: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  red: 'bg-red-50 text-red-700 border-red-200',
-  amber: 'bg-amber-50 text-amber-800 border-amber-200',
+  green: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30',
+  red: 'bg-red-50 text-red-700 border-red-200 dark:bg-red-500/10 dark:text-red-300 dark:border-red-500/30',
+  amber: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/30',
   gray: 'bg-muted text-muted-foreground border-border',
-  violet: 'bg-violet-50 text-violet-700 border-violet-200',
-  blue: 'bg-sky-50 text-sky-700 border-sky-200',
+  violet: 'bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-500/10 dark:text-violet-300 dark:border-violet-500/30',
+  blue: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/10 dark:text-sky-300 dark:border-sky-500/30',
 };
 
 export function Badge({ tone = 'gray', children }: { tone?: BadgeTone; children: ReactNode }) {
   return (
-    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium whitespace-nowrap ${BADGE_STYLES[tone]}`}>
+    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-semibold whitespace-nowrap ${BADGE_STYLES[tone]}`}>
       {children}
     </span>
   );
@@ -167,9 +224,9 @@ export function Spinner({ label = 'Loading…' }: { label?: string }) {
 
 export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
-    <div className="border border-red-200 bg-red-50 text-red-800 rounded-lg px-4 py-3 text-sm flex items-start justify-between gap-3">
-      <span className="whitespace-pre-line">{message}</span>
-      {onRetry && <Button onClick={onRetry}>Retry</Button>}
+    <div className="border border-red-200 bg-red-50 text-red-800 dark:bg-red-500/10 dark:border-red-500/30 dark:text-red-200 rounded-xl px-4 py-3 text-sm flex items-start justify-between gap-3">
+      <span className="flex items-start gap-2 whitespace-pre-line"><AlertTriangle className="w-4 h-4 mt-0.5 flex-shrink-0" /> {message}</span>
+      {onRetry && <Button onClick={onRetry}>Try again</Button>}
     </div>
   );
 }
@@ -190,7 +247,7 @@ export function Toggle({ checked, onChange, disabled }: { checked: boolean; onCh
 }
 
 export const inputClass =
-  'w-full h-9 px-3 border border-input bg-input-background rounded-lg text-[13px] focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent/40';
+  'w-full h-9 px-3 border border-violet-200 dark:border-violet-400/25 bg-input-background rounded-lg text-[13px] placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-violet-500/25 focus:border-violet-500/60 transition';
 
 /** Dropdowns: the app's own chevron, tucked inside like everywhere else (kaps-compact-select). */
 export const selectClass = `${inputClass} kaps-compact-select`;
@@ -203,14 +260,14 @@ export function Modal({ title, onClose, children, wide = false }: { title: React
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-start sm:items-center justify-center bg-black/50 p-3 overflow-y-auto" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-[80] flex items-start sm:items-center justify-center bg-[#0b0b22]/55 backdrop-blur-[2px] p-3 overflow-y-auto" onMouseDown={onClose}>
       <div
-        className={`bg-card border border-border rounded-xl shadow-xl w-full ${wide ? 'max-w-4xl' : 'max-w-lg'} max-h-[92vh] flex flex-col`}
+        className={`bg-card border border-violet-200 dark:border-violet-400/25 rounded-2xl shadow-[0_24px_64px_-16px_rgba(31,27,71,0.45)] w-full ${wide ? 'max-w-4xl' : 'max-w-lg'} max-h-[92vh] flex flex-col`}
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <header className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-border">
-          <h3 className="text-sm font-semibold">{title}</h3>
-          <button onClick={onClose} className="p-1 rounded hover:bg-muted" aria-label="Close">
+        <header className="flex items-center justify-between gap-3 px-5 py-4 border-b border-violet-100 dark:border-violet-400/10">
+          <h3 className="text-[15px] font-semibold tracking-tight">{title}</h3>
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-violet-50 dark:hover:bg-violet-500/10" aria-label="Close">
             <X className="w-4 h-4" />
           </button>
         </header>
@@ -282,24 +339,47 @@ export function ConfirmDialog({
   );
 }
 
-export function StatTile({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
+export function StatTile({
+  label, value, hint, icon, tone = 'violet',
+}: { label: string; value: ReactNode; hint?: ReactNode; icon?: ReactNode; tone?: IconTone }) {
   return (
-    <div className="bg-card border border-border rounded-xl px-4 py-3.5">
-      <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{label}</div>
-      <div className="mt-1 text-2xl font-semibold tabular-nums text-foreground">{value}</div>
-      {hint && <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div>}
+    <div className={`${surface()} px-4 py-4 hover:shadow-[0_8px_24px_-8px_rgba(139,92,246,0.25)] hover:border-violet-300 dark:hover:border-violet-400/40 transition-all`}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
+        {icon && <IconTile tone={tone} size="sm">{icon}</IconTile>}
+      </div>
+      <div className="mt-1.5 text-[26px] leading-tight font-semibold tracking-tight tabular-nums text-foreground">{value}</div>
+      {hint && <div className="mt-1 text-xs text-muted-foreground">{hint}</div>}
     </div>
   );
 }
 
-export function PageHeader({ title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
+/**
+ * Page title, as on the app's own pages: a small violet section label
+ * (eyebrow) above a large title, with the page's actions on the right.
+ */
+export function PageHeader({
+  title, subtitle, actions, eyebrow,
+}: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; eyebrow?: string }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
-      <div>
-        <h1 className="text-xl font-semibold text-foreground">{title}</h1>
-        {subtitle && <p className="text-sm text-muted-foreground mt-0.5">{subtitle}</p>}
+    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">
+      <div className="min-w-0">
+        {eyebrow && <div className="text-[11px] uppercase tracking-[0.16em] font-semibold text-accent/80">{eyebrow}</div>}
+        <h1 className="mt-1 text-2xl sm:text-[26px] font-semibold tracking-tight text-foreground">{title}</h1>
+        {subtitle && <p className="text-sm text-muted-foreground mt-1">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+/** A friendly empty state: an icon, one line, and what to do next. */
+export function EmptyState({ icon, title, children }: { icon: ReactNode; title: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center text-center gap-2 py-10 px-4">
+      <IconTile tone="violet" size="lg">{icon}</IconTile>
+      <div className="text-sm font-semibold mt-1">{title}</div>
+      {children && <div className="text-xs text-muted-foreground max-w-sm">{children}</div>}
     </div>
   );
 }
