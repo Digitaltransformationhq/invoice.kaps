@@ -3,7 +3,7 @@ import { Megaphone, Pencil, Send, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { adminApi } from '../../../lib/adminSupabase';
 import { useAdminSession } from './AdminApp';
-import { Badge, Button, Card, ConfirmDialog, ErrorBox, PageHeader, Toggle, fmtDate, inputClass, num, selectClass } from './adminUi';
+import { Badge, Button, Card, ConfirmDialog, ErrorBox, PageHeader, Toggle, fmtDate, inputClass, num, selectClass, useLiveRefresh } from './adminUi';
 import type { AdminUserRow } from './AdminUsers';
 
 interface Announcement {
@@ -75,6 +75,7 @@ function Announcements({ companies }: { companies: Array<{ id: string; name: str
   useEffect(() => {
     load();
   }, [load]);
+  useLiveRefresh(load, 30_000);
 
   const save = async () => {
     setSaving(true);

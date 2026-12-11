@@ -1,5 +1,52 @@
-import { ReactNode, useEffect, useState } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 import { Loader2, X } from 'lucide-react';
+
+/**
+ * Keeps a page live: calls `callback` every `ms` while the tab is visible, and
+ * straight away when the admin comes back to the tab or window. The callback
+ * should update data quietly (no spinner), so nothing flickers.
+ */
+export function useLiveRefresh(callback: () => unknown, ms = 15_000, enabled = true) {
+  const saved = useRef(callback);
+  saved.current = callback;
+  useEffect(() => {
+    if (!enabled) return;
+    let last = Date.now();
+    const tick = () => {
+      if (document.visibilityState !== 'visible') return;
+      last = Date.now();
+      saved.current();
+    };
+    // Coming back to the tab: refresh unless we just did.
+    const onReturn = () => Date.now() - last > 3_000 && tick();
+    const timer = window.setInterval(tick, ms);
+    document.addEventListener('visibilitychange', onReturn);
+    window.addEventListener('focus', onReturn);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onReturn);
+      window.removeEventListener('focus', onReturn);
+    };
+  }, [ms, enabled]);
+}
+
+export function LiveDot({ on = true }: { on?: boolean }) {
+  return (
+    <span className="relative inline-flex w-2 h-2">
+      {on && <span className="absolute inset-0 rounded-full bg-emerald-500 animate-ping opacity-60" />}
+      <span className={`relative inline-flex w-2 h-2 rounded-full ${on ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+    </span>
+  );
+}
+
+/** Shown where the Refresh button used to be: the page updates by itself. */
+export function LiveTag() {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground" title="This page updates by itself">
+      <LiveDot /> Live
+    </span>
+  );
+}
 
 export const inr = (value: number | string | null | undefined) =>
   `₹${Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;

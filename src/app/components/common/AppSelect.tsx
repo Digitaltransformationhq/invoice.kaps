@@ -158,7 +158,8 @@ export function AppSelect({
             left: rect.left,
             width: rect.width,
             maxHeight: rect.maxHeight,
-            zIndex: 70,
+            // Above every dialog, including the admin panel's (z-80).
+            zIndex: 90,
             ...(rect.placement === 'above' ? { bottom: rect.bottom } : { top: rect.top }),
           }}
           className="flex flex-col overflow-hidden rounded-lg border border-violet-200 dark:border-violet-400/30 bg-white dark:bg-[#0d0d2a] shadow-xl"

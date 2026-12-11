@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { adminApi } from '../../../lib/adminSupabase';
-import { Badge, Button, Card, ErrorBox, PageHeader, Spinner, Toggle } from './adminUi';
+import { Badge, Button, Card, ErrorBox, LiveTag, PageHeader, Spinner, Toggle, useLiveRefresh } from './adminUi';
 
 export const FEATURE_LABELS: Record<string, string> = {
   customers: 'Customers',
@@ -38,12 +38,11 @@ export function AdminFeatures() {
   const [busy, setBusy] = useState('');
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
     try {
       const result = await adminApi<{ flags: Flag[]; overrides: Override[] }>('list_features');
       setFlags(result.flags);
       setOverrides(result.overrides);
+      setError('');
     } catch (err: any) {
       setError(err?.message || 'Could not load features');
     } finally {
@@ -54,6 +53,7 @@ export function AdminFeatures() {
   useEffect(() => {
     load();
   }, [load]);
+  useLiveRefresh(load, 30_000, !busy);
 
   const toggle = async (key: string, enabled: boolean) => {
     setBusy(key);
@@ -75,7 +75,7 @@ export function AdminFeatures() {
       <PageHeader
         title="Feature switches"
         subtitle="Turn app modules on or off for everyone. Per-company overrides live on each user's Features tab."
-        actions={<Button onClick={load} busy={loading}>Refresh</Button>}
+        actions={<LiveTag />}
       />
       {error && <ErrorBox message={error} onRetry={load} />}
       {loading && !flags.length ? (

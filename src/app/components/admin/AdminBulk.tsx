@@ -4,6 +4,8 @@ import { toast } from 'sonner';
 import { adminApi } from '../../../lib/adminSupabase';
 import { Badge, Button, Card, ConfirmDialog, ErrorBox, PageHeader, Spinner, Toggle, fmtDate, humanize, inputClass, num, selectClass } from './adminUi';
 import type { AdminUserRow } from './AdminUsers';
+import { choicesFor } from './AdminData';
+import { AppSelect } from '../common/AppSelect';
 import type { AuditRow } from './AdminAuditLog';
 
 interface Column { column_name: string; data_type: string; is_nullable: boolean; column_default: string | null }
@@ -20,11 +22,6 @@ function inputKind(column?: Column): 'boolean' | 'number' | 'json' | 'textarea' 
   return 'text';
 }
 
-/** Small hints for settings whose values are codes. */
-const VALUE_HINTS: Record<string, string> = {
-  taxpayer_type: 'regular or composition',
-  invoice_template: 'a format id, e.g. modern, classic, tally, thermal',
-};
 
 export function AdminBulk() {
   const [columns, setColumns] = useState<Column[]>([]);
@@ -68,6 +65,9 @@ export function AdminBulk() {
 
   const col = columns.find((c) => c.column_name === column);
   const kind = inputKind(col);
+  // Settings that are a choice in the app (taxpayer type, invoice format, GST
+  // rate…) are picked from the same list here.
+  const choice = column ? choicesFor('company_settings', column) : undefined;
 
   useEffect(() => {
     setPreview(null);
@@ -136,7 +136,7 @@ export function AdminBulk() {
     return companies.filter((c) => !q || [c.company_name, c.email, c.gstin, c.city].some((v) => String(v || '').toLowerCase().includes(q)));
   }, [companies, filter]);
 
-  const ready = column && (scope === 'all' || selected.size > 0) && typedValue().ok;
+  const ready = column && (scope === 'all' || selected.size > 0) && typedValue().ok && (!choice || setNull || value !== '');
 
   return (
     <>
@@ -157,8 +157,17 @@ export function AdminBulk() {
 
               {column && (
                 <div>
-                  <span className="block text-xs text-muted-foreground mb-1">2. New value{VALUE_HINTS[column] ? ` (${VALUE_HINTS[column]})` : ''}</span>
-                  {kind === 'boolean' ? (
+                  <span className="block text-xs text-muted-foreground mb-1">2. New value</span>
+                  {choice ? (
+                    <AppSelect
+                      value={String(value)}
+                      onChange={setValue}
+                      options={choice.options}
+                      placeholder="Choose…"
+                      disabled={setNull}
+                      className={inputClass}
+                    />
+                  ) : kind === 'boolean' ? (
                     <div className="flex items-center gap-2"><Toggle checked={Boolean(value)} onChange={setValue} disabled={setNull} /> {value ? 'On' : 'Off'}</div>
                   ) : kind === 'textarea' || kind === 'json' ? (
                     <textarea className={`${inputClass} h-28 py-2 ${kind === 'json' ? 'font-mono text-xs' : ''}`} value={value} disabled={setNull} onChange={(e) => setValue(e.target.value)} />

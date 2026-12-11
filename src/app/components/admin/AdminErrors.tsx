@@ -5,7 +5,9 @@ import { Bug, CheckCircle2, ChevronDown, ChevronUp, EyeOff, LifeBuoy, RotateCcw,
 import { toast } from 'sonner';
 import { adminApi } from '../../../lib/adminSupabase';
 import { AssistDialog } from './AdminAssist';
-import { Badge, Button, Card, ConfirmDialog, ErrorBox, Modal, PageHeader, Spinner, fmtDate, inputClass, num, timeAgo } from './adminUi';
+import {
+  Badge, Button, Card, ConfirmDialog, ErrorBox, LiveDot, LiveTag, Modal, PageHeader, Spinner, fmtDate, inputClass, num, timeAgo, useLiveRefresh,
+} from './adminUi';
 
 // ---------------------------------------------------------------------------
 // Shared bits
@@ -25,30 +27,8 @@ export function KindBadge({ kind }: { kind: string }) {
   return info ? <Badge tone={info.tone}>{info.label}</Badge> : <Badge>{kind}</Badge>;
 }
 
-/** Polls while the tab is visible. */
-function usePolling(callback: () => void, ms: number, enabled = true) {
-  const saved = useRef(callback);
-  saved.current = callback;
-  useEffect(() => {
-    if (!enabled) return;
-    const tick = () => document.visibilityState === 'visible' && saved.current();
-    const timer = window.setInterval(tick, ms);
-    document.addEventListener('visibilitychange', tick);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', tick);
-    };
-  }, [ms, enabled]);
-}
-
-export function LiveDot({ on = true }: { on?: boolean }) {
-  return (
-    <span className="relative inline-flex w-2 h-2">
-      {on && <span className="absolute inset-0 rounded-full bg-emerald-500 animate-ping opacity-60" />}
-      <span className={`relative inline-flex w-2 h-2 rounded-full ${on ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-    </span>
-  );
-}
+const usePolling = useLiveRefresh;
+export { LiveDot };
 
 interface ErrorEventRow {
   id: string;
@@ -256,12 +236,18 @@ function IssueModal({ fingerprint, onClose, onChanged }: { fingerprint: string; 
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState('');
   const [helping, setHelping] = useState<ErrorEventRow | null>(null);
+  const noteLoaded = useRef(false);
 
   const load = useCallback(async () => {
     try {
       const result = await adminApi<any>('error_events', { fingerprint, limit: 100 });
+      // Fill the note in once; later live updates must not overwrite typing.
       setData(result);
-      setNote(result.issue?.note || '');
+      if (!noteLoaded.current) {
+        noteLoaded.current = true;
+        setNote(result.issue?.note || '');
+      }
+      setError('');
     } catch (err: any) {
       setError(err?.message || 'Could not load');
     }
@@ -270,6 +256,7 @@ function IssueModal({ fingerprint, onClose, onChanged }: { fingerprint: string; 
   useEffect(() => {
     load();
   }, [load]);
+  usePolling(load, 15_000);
 
   const setStatus = async (status: 'open' | 'resolved' | 'ignored') => {
     setBusy(status);
@@ -376,7 +363,6 @@ export function AdminErrors() {
   const [period, setPeriod] = useState('7d');
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
-  const [live, setLive] = useState(true);
   const [purging, setPurging] = useState(false);
   const issue = params.get('issue');
 
@@ -396,7 +382,7 @@ export function AdminErrors() {
     setLoading(true);
     load();
   }, [load]);
-  usePolling(load, 15_000, live);
+  usePolling(load, 15_000);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setQuery(search.trim()), 300);
@@ -410,14 +396,11 @@ export function AdminErrors() {
     <>
       <PageHeader
         title="Live errors"
-        subtitle="Errors your users hit, grouped into issues. Refreshes every 15 seconds."
+        subtitle="Errors your users hit, grouped into issues. Updates live."
         actions={
           <>
-            <label className="inline-flex items-center gap-2 text-xs text-muted-foreground mr-1">
-              <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /> <LiveDot on={live} /> Live
-            </label>
+            <span className="mr-1"><LiveTag /></span>
             <Button onClick={() => setPurging(true)}><Trash2 className="w-3.5 h-3.5" /> Clean up</Button>
-            <Button onClick={load} busy={loading}>Refresh</Button>
           </>
         }
       />

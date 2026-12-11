@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ArrowDown, ArrowUp, Download, Search } from 'lucide-react';
 import { adminApi } from '../../../lib/adminSupabase';
-import { Badge, Button, ErrorBox, PageHeader, Spinner, fmtDate, inputClass, inr, num, timeAgo } from './adminUi';
+import { Badge, Button, ErrorBox, LiveTag, PageHeader, Spinner, fmtDate, inputClass, inr, num, timeAgo, useLiveRefresh } from './adminUi';
 
 export interface AdminUserRow {
   company_id: string;
@@ -87,11 +87,10 @@ export function AdminUsers() {
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'created_at', desc: true });
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
     try {
       const result = await adminApi<{ users: AdminUserRow[] }>('list_users');
       setRows(result.users);
+      setError('');
     } catch (err: any) {
       setError(err?.message || 'Could not load users');
     } finally {
@@ -102,6 +101,7 @@ export function AdminUsers() {
   useEffect(() => {
     load();
   }, [load]);
+  useLiveRefresh(load, 30_000);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -155,8 +155,8 @@ export function AdminUsers() {
         subtitle={`${num(rows.length)} companies on the platform`}
         actions={
           <>
+            <LiveTag />
             <Button onClick={exportCsv} disabled={!visible.length}><Download className="w-3.5 h-3.5" /> CSV</Button>
-            <Button onClick={load} busy={loading}>Refresh</Button>
           </>
         }
       />

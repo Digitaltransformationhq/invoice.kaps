@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { Activity, CheckCircle2, CircleAlert, OctagonAlert, RefreshCw } from 'lucide-react';
+import { Activity, CheckCircle2, CircleAlert, Loader2, OctagonAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { adminApi } from '../../../lib/adminSupabase';
-import { Badge, Button, Card, ErrorBox, PageHeader, Spinner, fmtDate, timeAgo } from './adminUi';
+import { Badge, Button, Card, ErrorBox, LiveTag, PageHeader, Spinner, fmtDate, timeAgo, useLiveRefresh } from './adminUi';
 import { LiveDot } from './AdminErrors';
 
 type Status = 'ok' | 'degraded' | 'down';
@@ -67,20 +67,7 @@ function duration(from: string, to?: string | null) {
   return `${hours} h ${minutes % 60} min`;
 }
 
-/** Polls while visible. */
-function usePoll(callback: () => void, ms: number) {
-  const saved = useRef(callback);
-  saved.current = callback;
-  useEffect(() => {
-    const tick = () => document.visibilityState === 'visible' && saved.current();
-    const timer = window.setInterval(tick, ms);
-    document.addEventListener('visibilitychange', tick);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', tick);
-    };
-  }, [ms]);
-}
+const usePoll = useLiveRefresh;
 
 function StatusIcon({ status, className = 'w-5 h-5' }: { status: Status; className?: string }) {
   if (status === 'down') return <OctagonAlert className={`${className} text-red-600`} />;
@@ -149,7 +136,7 @@ export function SystemHealthCard() {
         {!data && !error && <Spinner />}
         {data && (
           data.checks.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No checks have run yet. Open <Link to="/admin/health" className="text-accent hover:underline">System health</Link> and click "Run checks now".</p>
+            <p className="text-sm text-muted-foreground">No checks have run yet. Open <Link to="/admin/health" className="text-accent hover:underline">System health</Link> and they run straight away.</p>
           ) : (
             <div className="space-y-3">
               <div className={`flex items-center gap-2 text-sm font-medium ${style.text}`}>
@@ -190,7 +177,7 @@ export function AdminHealth() {
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState('');
   const [running, setRunning] = useState(false);
-  const autoRan = useRef(false);
+  const runningRef = useRef(false);
 
   const load = useCallback(async () => {
     try {
@@ -206,32 +193,33 @@ export function AdminHealth() {
     }
   }, []);
 
-  const runNow = useCallback(async (quiet = false) => {
+  const runNow = useCallback(async () => {
+    if (runningRef.current) return;
+    runningRef.current = true;
     setRunning(true);
     try {
-      const result = await adminApi<{ checks: Array<{ status: Status }> }>('health_run');
-      const bad = result.checks.filter((c) => c.status !== 'ok').length;
-      if (!quiet) {
-        if (bad) toast.warning(`${bad} check${bad === 1 ? '' : 's'} need attention`);
-        else toast.success('All checks passed');
-      }
+      await adminApi('health_run');
       await load();
-    } catch (err: any) {
-      if (!quiet) toast.error(err?.message || 'Checks failed to run');
+    } catch {
+      /* the next tick tries again; the error shows from load() */
     } finally {
+      runningRef.current = false;
       setRunning(false);
     }
   }, [load]);
 
-  // Open the page → fresh results if the last run is older than 2 minutes.
-  useEffect(() => {
-    load().then((health) => {
-      if (autoRan.current || !health) return;
-      autoRan.current = true;
-      if (!health.last_run_at || Date.now() - Date.parse(health.last_run_at) > 2 * 60_000) runNow(true);
-    });
+  // Live: read the latest results every 15 s, and while the page is open run
+  // a fresh set of checks whenever the last run is older than 2 minutes
+  // (the scheduler runs them every 5 minutes on its own).
+  const tick = useCallback(async () => {
+    const health = await load();
+    if (health && (!health.last_run_at || Date.now() - Date.parse(health.last_run_at) > 2 * 60_000)) runNow();
   }, [load, runNow]);
-  usePoll(load, 30_000);
+
+  useEffect(() => {
+    tick();
+  }, [tick]);
+  usePoll(tick, 15_000);
 
   const overall = data ? worstOf(data.checks.map((c) => c.status)) : 'ok';
   const cronStale = data && (!data.last_cron_at || Date.now() - Date.parse(data.last_cron_at) > 15 * 60_000);
@@ -246,7 +234,9 @@ export function AdminHealth() {
       <PageHeader
         title="System health"
         subtitle="Checked automatically every 5 minutes. You get an email when something breaks and when it recovers."
-        actions={<Button variant="primary" onClick={() => runNow(false)} busy={running}><RefreshCw className="w-3.5 h-3.5" /> Run checks now</Button>}
+        actions={running
+          ? <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><Loader2 className="w-3.5 h-3.5 animate-spin" /> Checking…</span>
+          : <LiveTag />}
       />
 
       {error && <ErrorBox message={error} onRetry={load} />}

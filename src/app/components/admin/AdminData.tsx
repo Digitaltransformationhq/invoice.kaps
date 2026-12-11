@@ -1,9 +1,13 @@
-import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Database, FileText, Lock, Search, Trash2, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { adminApi } from '../../../lib/adminSupabase';
-import { Badge, Button, ConfirmDialog, ErrorBox, Modal, Spinner, Toggle, fmtDate, humanize, inputClass, inr } from './adminUi';
+import { Badge, Button, ConfirmDialog, ErrorBox, Modal, Spinner, Toggle, fmtDate, humanize, inputClass, inr, useLiveRefresh } from './adminUi';
 import { AdminInvoiceView } from './AdminInvoiceView';
+import { AppSelect } from '../common/AppSelect';
+import { INVOICE_TEMPLATES } from '../../../lib/invoiceTemplates';
+import { CHALLAN_PURPOSES } from '../../../lib/deliveryChallans';
+import { INDIAN_STATES } from '../../../lib/indianStates';
 
 // ---------------------------------------------------------------------------
 // Table metadata (mirrors TABLES in supabase/functions/admin-api)
@@ -81,6 +85,78 @@ export const BUSINESS_TABLES = [
 const LOCKED = new Set(['id', 'company_id', 'created_at', 'updated_at', 'owner_auth_user_id', 'auth_user_id', 'password_hash']);
 const LONG_TEXT = /(terms|notes|address|description|remarks|reason|message|declaration)/i;
 const IMAGE_COLUMN = /(logo|image|signature|stamp|qr)/i;
+
+// ---------------------------------------------------------------------------
+// Fields that are a choice in the app are a dropdown here too, with the same
+// options and wording the user sees, so only values the app (and the
+// database's checks) accept can be saved.
+// ---------------------------------------------------------------------------
+
+type Choice = { value: string; label: string };
+type ChoiceSet = { options: Choice[]; allowEmpty?: boolean };
+
+const plain = (values: Array<string | number>): Choice[] => values.map((v) => ({ value: String(v), label: String(v) }));
+const GST_RATES: ChoiceSet = { options: [0, 5, 12, 18, 28].map((r) => ({ value: String(r), label: `${r}%` })) };
+const STATES: ChoiceSet = { options: plain(INDIAN_STATES), allowEmpty: true };
+const TEMPLATES: Choice[] = INVOICE_TEMPLATES.map((t) => ({ value: t.id, label: t.name }));
+const UNITS: ChoiceSet = { options: plain(['Nos', 'Pcs', 'JOB', 'HRS', 'Hrs', 'Days', 'Kgs', 'MTR', 'Mtr', 'SQFT', 'BAG', 'Bags', 'BOX']), allowEmpty: true };
+const PAYMENT_MODES: ChoiceSet = { options: plain(['Cash', 'Bank Transfer', 'UPI', 'Cheque', 'Card', 'Other']), allowEmpty: true };
+const CUSTOMER_TYPES = plain(['B2B', 'B2C', 'SEZ', 'Export', 'Composition', 'Nil Rated', 'Exempt Supply']);
+const NOTE_STATUS: ChoiceSet = { options: [{ value: 'draft', label: 'Draft' }, { value: 'issued', label: 'Issued' }, { value: 'cancelled', label: 'Cancelled' }] };
+
+/** Keyed "table.column", or "*.column" for every table. */
+const CHOICES: Record<string, ChoiceSet> = {
+  'company_settings.taxpayer_type': {
+    options: [
+      { value: 'regular', label: 'Regular taxpayer' },
+      { value: 'composition', label: 'Composition Scheme / Unregistered User' },
+    ],
+  },
+  'company_settings.invoice_template': { options: TEMPLATES },
+  'company_settings.default_gst_rate': GST_RATES,
+  'company_settings.default_place_of_supply': STATES,
+  'company_settings.currency': { options: [{ value: 'INR', label: 'INR (₹)' }] },
+  'companies.bank_account_type': {
+    options: [
+      { value: 'Savings', label: 'Savings' },
+      { value: 'Current', label: 'Current' },
+      { value: 'Cash Credit', label: 'Cash Credit (CC)' },
+      { value: 'Overdraft', label: 'Overdraft (OD)' },
+    ],
+    allowEmpty: true,
+  },
+  '*.state': STATES,
+  '*.place_of_supply': STATES,
+  '*.consignee_state': STATES,
+  '*.gst_rate': GST_RATES,
+  '*.unit': UNITS,
+  'items.unit': { options: UNITS.options }, // required on items
+  '*.payment_mode': PAYMENT_MODES,
+  'customers.customer_type': { options: CUSTOMER_TYPES },
+  'invoices.customer_type': { options: CUSTOMER_TYPES, allowEmpty: true },
+  'invoices.invoice_template': { options: TEMPLATES, allowEmpty: true },
+  'quotations.quotation_template': { options: TEMPLATES, allowEmpty: true },
+  'items.type': { options: [{ value: 'product', label: 'Product' }, { value: 'service', label: 'Service' }] },
+  'invoices.status': {
+    options: ['draft', 'sent', 'pending', 'paid', 'overdue', 'cancelled'].map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) })),
+  },
+  'quotations.status': {
+    options: ['draft', 'created', 'sent', 'accepted', 'rejected', 'expired'].map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) })),
+  },
+  'credit_notes.status': NOTE_STATUS,
+  'debit_notes.status': NOTE_STATUS,
+  'delivery_challans.status': NOTE_STATUS,
+  'delivery_challans.purpose': { options: CHALLAN_PURPOSES.map((p) => ({ value: p.value, label: p.label })) },
+  'delivery_challans.transport_mode': { options: plain(['Road', 'Rail', 'Air', 'Ship', 'Hand delivery']), allowEmpty: true },
+  'receipts.status': { options: [{ value: 'cleared', label: 'Cleared' }, { value: 'pending', label: 'Pending' }] },
+  'payment_vouchers.status': {
+    options: ['pending', 'approved', 'paid', 'cancelled'].map((s) => ({ value: s, label: s[0].toUpperCase() + s.slice(1) })),
+  },
+};
+
+export function choicesFor(table: string, column: string): ChoiceSet | undefined {
+  return CHOICES[`${table}.${column}`] || CHOICES[`*.${column}`];
+}
 
 type FieldKind = 'boolean' | 'number' | 'json' | 'image' | 'date' | 'textarea' | 'text';
 
@@ -161,10 +237,24 @@ export function RecordEditor({
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
 
+  // The row is refreshed live. Take the new values, but keep any field the
+  // admin has already changed and not saved yet.
+  const previousRow = useRef(row);
   useEffect(() => {
-    setDraft(row);
-    setJsonText({});
-  }, [row]);
+    const before = previousRow.current;
+    previousRow.current = row;
+    if (before === row) return;
+    if (before?.[pk] !== row[pk]) {
+      setDraft(row);
+      setJsonText({});
+      return;
+    }
+    setDraft((current) => {
+      const edited: Record<string, any> = {};
+      for (const key of Object.keys(current)) if (current[key] !== before[key]) edited[key] = current[key];
+      return { ...row, ...edited };
+    });
+  }, [row, pk]);
 
   const columns = useMemo(() => Object.keys(row).filter((c) => !hide.includes(c)), [row, hide]);
   const kinds = useMemo(() => Object.fromEntries(columns.map((c) => [c, fieldKind(c, row[c])])), [columns, row]);
@@ -204,7 +294,12 @@ export function RecordEditor({
       const result = await adminApi<{ row: Record<string, any> }>('update_record', { table, id: row[pk], patch: changes, note: note || undefined });
       toast.success(`Saved ${changedCount} change${changedCount === 1 ? '' : 's'}`);
       setNote('');
-      onSaved?.(result.row || { ...row, ...changes });
+      const saved = result.row || { ...row, ...changes };
+      // Saved: the stored values win, nothing is left as "edited".
+      previousRow.current = saved;
+      setDraft(saved);
+      setJsonText({});
+      onSaved?.(saved);
     } catch (err: any) {
       toast.error(err?.message || 'Save failed');
     } finally {
@@ -218,6 +313,31 @@ export function RecordEditor({
     const value = draft[column];
 
     if (kind === 'boolean') return <Toggle checked={Boolean(value)} onChange={(v) => set(column, v)} disabled={locked} />;
+
+    const choice = choicesFor(table, column);
+    if (choice) {
+      const numeric = typeof row[column] === 'number';
+      const current = value == null ? '' : String(value);
+      const options: Choice[] = [
+        ...(choice.allowEmpty ? [{ value: '', label: 'Not set' }] : []),
+        ...choice.options,
+      ];
+      // A stored value the app's list doesn't have (old data) stays selectable,
+      // so opening and saving never changes it by accident. Numbers compare as
+      // numbers (12 and "12.00" are the same rate).
+      const match = options.find((o) => o.value === current || (numeric && o.value !== '' && Number(o.value) === Number(current)));
+      if (!match && current !== '') options.push({ value: current, label: `${current} (not in the app's list)` });
+      return (
+        <AppSelect
+          value={match ? match.value : current}
+          onChange={(v) => set(column, v === '' ? null : numeric ? Number(v) : v)}
+          options={options}
+          disabled={locked}
+          className={`${inputClass} ${locked ? 'bg-muted/50 text-muted-foreground' : ''}`}
+        />
+      );
+    }
+
     if (kind === 'image') return <ImageField value={value ?? null} onChange={(v) => set(column, v)} disabled={locked} />;
     if (kind === 'json') {
       return (
@@ -313,14 +433,13 @@ export function RecordTable({
   const isInvoice = table === 'invoices';
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
     try {
       const result = await adminApi<{ rows: Record<string, any>[]; total: number }>('list_records', {
         table, company_id: companyId, parent_id: parentId, limit: compact ? 200 : PAGE, offset, search: query,
       });
       setRows(result.rows);
       setTotal(result.total);
+      setError('');
     } catch (err: any) {
       setError(err?.message || 'Could not load records');
     } finally {
@@ -328,9 +447,12 @@ export function RecordTable({
     }
   }, [table, companyId, parentId, offset, query, compact]);
 
+  // New table, page or search: show the spinner. Live updates stay quiet.
   useEffect(() => {
+    setLoading(true);
     load();
   }, [load]);
+  useLiveRefresh(load, 20_000, !confirmDelete);
 
   useEffect(() => {
     setOffset(0);

@@ -5,6 +5,7 @@ import { Mail, Phone, MapPin, Save, Camera, Building2, Upload, ShieldCheck, Edit
 import { toast } from 'sonner';
 import { useAuth } from '../../../contexts/AuthContext';
 import { supabase } from '../../../lib/supabase';
+import { INDIAN_STATES } from '../../../lib/indianStates';
 import { AppSelect } from '../common/AppSelect';
 
 interface ProfileFormData {
@@ -35,16 +36,7 @@ const emptyProfile: ProfileFormData = {
   companyLogo: '',
 };
 
-const STATES = [
-  'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh',
-  'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jharkhand',
-  'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Manipur',
-  'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab',
-  'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura',
-  'Uttar Pradesh', 'Uttarakhand', 'West Bengal',
-  'Andaman & Nicobar Islands', 'Chandigarh', 'Dadra & Nagar Haveli and Daman & Diu',
-  'Delhi', 'Jammu & Kashmir', 'Ladakh', 'Lakshadweep', 'Puducherry',
-];
+const STATES = INDIAN_STATES;
 
 export function MyProfile() {
   const { user } = useAuth();

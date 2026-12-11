@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Search } from 'lucide-react';
 import { adminApi } from '../../../lib/adminSupabase';
-import { Badge, Button, ErrorBox, PageHeader, Spinner, fmtDate, humanize, inputClass } from './adminUi';
+import { Badge, Button, ErrorBox, LiveTag, PageHeader, Spinner, fmtDate, humanize, inputClass, useLiveRefresh } from './adminUi';
 
 export interface AuditRow {
   id: string;
@@ -92,12 +92,11 @@ export function AdminAuditLog() {
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
     try {
       const result = await adminApi<{ entries: AuditRow[]; total: number }>('audit_log', { limit: PAGE, offset, search: query });
       setEntries(result.entries);
       setTotal(result.total);
+      setError('');
     } catch (err: any) {
       setError(err?.message || 'Could not load the audit log');
     } finally {
@@ -105,9 +104,12 @@ export function AdminAuditLog() {
     }
   }, [offset, query]);
 
+  // New page or filter: show the spinner. Live updates stay quiet.
   useEffect(() => {
+    setLoading(true);
     load();
   }, [load]);
+  useLiveRefresh(load, 15_000);
 
   useEffect(() => {
     const timer = window.setTimeout(() => { setOffset(0); setQuery(search); }, 300);
@@ -116,7 +118,7 @@ export function AdminAuditLog() {
 
   return (
     <>
-      <PageHeader title="Audit log" subtitle="Every change made from the admin panel, newest first" actions={<Button onClick={load} busy={loading}>Refresh</Button>} />
+      <PageHeader title="Audit log" subtitle="Every change made from the admin panel, newest first" actions={<LiveTag />} />
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div className="relative w-full sm:w-72">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />

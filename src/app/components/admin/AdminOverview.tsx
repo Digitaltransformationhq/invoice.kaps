@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { adminApi } from '../../../lib/adminSupabase';
-import { Button, Card, ErrorBox, PageHeader, Spinner, StatTile, inr, num } from './adminUi';
+import { Card, ErrorBox, LiveTag, PageHeader, Spinner, StatTile, inr, num, useLiveRefresh } from './adminUi';
 import { LiveErrorsCard } from './AdminErrors';
 import { SystemHealthCard } from './AdminHealth';
 
@@ -61,11 +61,10 @@ export function AdminOverview() {
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
     try {
       const result = await adminApi<{ overview: Overview }>('overview');
       setData(result.overview);
+      setError('');
     } catch (err: any) {
       setError(err?.message || 'Could not load the overview');
     } finally {
@@ -76,10 +75,11 @@ export function AdminOverview() {
   useEffect(() => {
     load();
   }, [load]);
+  useLiveRefresh(load, 30_000);
 
   return (
     <>
-      <PageHeader title="Overview" subtitle="The whole platform at a glance" actions={<Button onClick={load} busy={loading}>Refresh</Button>} />
+      <PageHeader title="Overview" subtitle="The whole platform at a glance" actions={<LiveTag />} />
       <div className="space-y-4 mb-5">
         <SystemHealthCard />
         <LiveErrorsCard />

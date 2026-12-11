@@ -4,7 +4,7 @@ import { ArrowLeft, Ban, CheckCircle2, Eye, KeyRound, LifeBuoy, Mail, PlayCircle
 import { toast } from 'sonner';
 import { adminApi } from '../../../lib/adminSupabase';
 import {
-  Badge, Button, Card, ConfirmDialog, ErrorBox, Modal, Spinner, StatTile, fmtDate, inputClass, inr, num, timeAgo,
+  Badge, Button, Card, ConfirmDialog, ErrorBox, LiveTag, Modal, Spinner, StatTile, fmtDate, inputClass, inr, num, timeAgo, useLiveRefresh,
 } from './adminUi';
 import { DataBrowser, RecordEditor } from './AdminData';
 import { FEATURE_LABELS, featureOrder } from './AdminFeatures';
@@ -62,10 +62,9 @@ export function AdminUserDetail() {
   const [newEmail, setNewEmail] = useState('');
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
     try {
       setDetail(await adminApi<Detail>('user_detail', { company_id: companyId }));
+      setError('');
     } catch (err: any) {
       setError(err?.message || 'Could not load this account');
     } finally {
@@ -74,8 +73,11 @@ export function AdminUserDetail() {
   }, [companyId]);
 
   useEffect(() => {
+    setLoading(true);
     load();
   }, [load]);
+  // Live, but paused while a dialog is open or an action is running.
+  useLiveRefresh(load, 20_000, !dialog && !busy);
 
   const run = async (key: string, action: string, params: Record<string, unknown>, success: string) => {
     setBusy(key);
@@ -126,9 +128,9 @@ export function AdminUserDetail() {
             </div>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-3">
+          <LiveTag />
           <Button variant="primary" onClick={() => setDialog('assist')}><LifeBuoy className="w-3.5 h-3.5" /> Help this user</Button>
-          <Button onClick={load} busy={loading}>Refresh</Button>
         </div>
       </div>
 
