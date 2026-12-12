@@ -1,234 +1,315 @@
-import { ReactNode, useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import {
-  Activity, ArrowRight, Bug, CheckCircle2, CircleAlert, FileText, IndianRupee, Layers, LifeBuoy, LogIn, Megaphone, OctagonAlert,
-  Siren, ToggleRight, UserPlus, Users,
-} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router';
+import { ArrowRight, Layers, Megaphone, Search, ToggleRight } from 'lucide-react';
 import { adminApi } from '../../../lib/adminSupabase';
-import { Card, ErrorBox, IconTile, LiveTag, PageHeader, Spinner, StatTile, inr, num, surface, timeAgo, useLiveRefresh } from './adminUi';
-import { LiveErrorsCard } from './AdminErrors';
-import { SystemHealthCard } from './AdminHealth';
+import { inr, num, timeAgo, useLiveRefresh } from './adminUi';
+import { explainError, pageName } from './AdminErrors';
 import { openFinder } from './AdminCommand';
 import { pulseLevel, usePulse } from './AdminLayout';
+
+// ---------------------------------------------------------------------------
+// Data
+// ---------------------------------------------------------------------------
+
+type Status = 'ok' | 'degraded' | 'down';
+
+interface Check {
+  check_key: string;
+  label: string;
+  category: string;
+  status: Status;
+  message: string | null;
+  latency_ms: number | null;
+  uptime_24h: number | null;
+  history: Array<{ s: Status; t: string; ms: number | null }>;
+}
+
+interface Health { checks: Check[]; last_run_at: string | null }
+
+interface LatestError {
+  id: string; created_at: string; kind: 'crash' | 'api' | 'shown' | 'network'; message: string; fingerprint: string;
+  page: string | null; company_id: string | null; company_name: string | null; user_email: string | null;
+}
 
 interface Overview {
   companies: number;
   active_companies: number;
-  auditors: number;
-  customers: number;
-  items: number;
-  quotations: number;
-  invoices: number;
-  issued_invoices: number;
-  billed_total: number;
-  billed_this_month: number;
   invoices_7d: number;
   signups_7d: number;
-  signups_30d: number;
-  active_companies_7d: number;
+  billed_this_month: number;
   active_logins_7d: number;
+  active_companies_7d: number;
   daily: Array<{ day: string; signups: number; invoices: number }>;
 }
 
-const BAR_COLOR = 'var(--accent, #8B5CF6)';
-
-function shortDay(value: string) {
-  return new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+function useLive<T>(action: string, pick: (r: any) => T, ms: number) {
+  const [data, setData] = useState<T | null>(null);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(async () => {
+    try {
+      setData(pick(await adminApi<any>(action)));
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [action]);
+  useEffect(() => { load(); }, [load]);
+  useLiveRefresh(load, ms);
+  return { data, failed };
 }
 
-/** One measure per chart: signups and invoices differ in scale, so no shared axis. */
-function DailyChart({ data, dataKey, label }: { data: Overview['daily']; dataKey: 'signups' | 'invoices'; label: string }) {
-  const total = data.reduce((sum, d) => sum + Number(d[dataKey] || 0), 0);
+const TICK: Record<Status, string> = { ok: 'bg-emerald-400', degraded: 'bg-amber-400', down: 'bg-red-500' };
+const time = (v: string) => new Date(v).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+
+// ---------------------------------------------------------------------------
+// The board: every service, its last 48 checks, on the brand's navy.
+// ---------------------------------------------------------------------------
+
+function ServiceRow({ check }: { check: Check }) {
+  const cells = check.history.slice(-48);
+  const pad = Math.max(0, 48 - cells.length);
+  const bad = check.status !== 'ok';
   return (
-    <Card title={`${label} per day`} subtitle="Last 30 days" actions={<span className="text-xs font-semibold text-muted-foreground tabular-nums">{num(total)} total</span>}>
-      <div className="h-48" role="img" aria-label={`${label} per day for the last 30 days, ${total} in total`}>
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ top: 4, right: 4, left: -24, bottom: 0 }} barCategoryGap={2}>
-            <CartesianGrid vertical={false} stroke="currentColor" strokeOpacity={0.08} />
-            <XAxis dataKey="day" tickFormatter={shortDay} tick={{ fontSize: 11, fill: 'currentColor', opacity: 0.6 }} tickLine={false} axisLine={false} interval={6} />
-            <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'currentColor', opacity: 0.6 }} tickLine={false} axisLine={false} />
-            <Tooltip
-              cursor={{ fill: 'currentColor', fillOpacity: 0.05 }}
-              labelFormatter={(value) => new Date(value as string).toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short' })}
-              formatter={(value) => [num(value as number), label]}
-              contentStyle={{ fontSize: 12, borderRadius: 8 }}
-            />
-            <Bar dataKey={dataKey} fill={BAR_COLOR} radius={[4, 4, 0, 0]} maxBarSize={18} />
-          </BarChart>
-        </ResponsiveContainer>
+    <div className="grid grid-cols-[minmax(0,9.5rem)_minmax(0,1fr)_3.2rem] items-center gap-3 py-[5px]" title={check.message || ''}>
+      <span className={`text-[13px] truncate ${bad ? 'text-[#FFB27A] font-semibold' : 'text-white/80'}`}>{check.label}</span>
+      <span className="flex gap-[2px] h-[18px]">
+        {Array.from({ length: pad }).map((_, i) => <span key={`p${i}`} className="flex-1 rounded-[2px] bg-white/[0.07]" />)}
+        {cells.map((h, i) => (
+          <span
+            key={i}
+            className={`flex-1 rounded-[2px] ${TICK[h.s]} ${h.s === 'ok' ? 'opacity-80' : ''}`}
+            title={`${time(h.t)} · ${h.s === 'ok' ? 'working' : h.s}${h.ms != null ? ` · ${h.ms} ms` : ''}`}
+          />
+        ))}
+      </span>
+      <span className={`text-[12px] text-right tabular-nums ${bad ? 'text-[#FFB27A]' : 'text-white/50'}`}>
+        {check.uptime_24h != null ? `${Math.round(check.uptime_24h)}%` : '—'}
+      </span>
+    </div>
+  );
+}
+
+function Board() {
+  const pulse = usePulse();
+  const level = pulseLevel(pulse);
+  const health = useLive<Health>('health_status', (r) => r.health, 30_000);
+  const checks = health.data?.checks || [];
+  const down = checks.filter((c) => c.status === 'down');
+  const degraded = checks.filter((c) => c.status === 'degraded');
+  const healthy = checks.length - down.length - degraded.length;
+
+  const headline = !pulse.loaded && !health.data
+    ? 'Checking the platform…'
+    : down.length
+      ? `${down.map((c) => c.label).slice(0, 2).join(' and ')}${down.length > 2 ? ` and ${down.length - 2} more` : ''} ${down.length === 1 ? 'is' : 'are'} down.`
+      : pulse.incidents.length
+        ? `${pulse.incidents.length === 1 ? 'One thing needs' : `${pulse.incidents.length} things need`} you.`
+        : pulse.errorsLastHour
+          ? `Users hit ${pulse.errorsLastHour} error${pulse.errorsLastHour === 1 ? '' : 's'} in the last hour.`
+          : 'Everything is running.';
+
+  const light = level === 'down' ? 'bg-red-500' : level === 'degraded' ? 'bg-[#FF7A1A]' : 'bg-emerald-400';
+
+  return (
+    <section className="-mx-4 sm:-mx-6 -mt-4 sm:-mt-6 mb-8 bg-[#1F1B47] dark:bg-[#11102b] text-white">
+      <div className="px-4 sm:px-6 lg:px-8 pt-8 pb-7 grid xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-x-10 gap-y-8">
+        {/* What is true right now, and the first thing to do */}
+        <div className="min-w-0 flex flex-col">
+          <div className="flex items-center gap-2 text-[13px] text-white/60">
+            <span className="relative inline-flex w-2.5 h-2.5">
+              <span className={`absolute inset-0 rounded-full ${light} animate-ping opacity-50`} />
+              <span className={`relative inline-flex w-2.5 h-2.5 rounded-full ${light}`} />
+            </span>
+            Live · {health.data?.last_run_at ? `checked ${timeAgo(health.data.last_run_at)}` : 'waiting for the first check'}
+          </div>
+          <h1 className="mt-3 text-[34px] sm:text-[44px] leading-[1.05] font-semibold tracking-[-0.02em]">{headline}</h1>
+          <p className="mt-3 text-[15px] text-white/65 max-w-[34rem]">
+            {checks.length ? `${healthy} of ${checks.length} services healthy` : 'No health checks yet'}
+            {' · '}{num(pulse.errorsLastHour)} error{pulse.errorsLastHour === 1 ? '' : 's'} in the last hour
+            {pulse.usersAffected24h ? ` · ${num(pulse.usersAffected24h)} users affected today` : ''}
+          </p>
+
+          <button
+            onClick={openFinder}
+            className="mt-7 w-full max-w-[34rem] h-14 flex items-center gap-3 px-4 rounded-xl bg-white text-[#1F1B47] text-left shadow-[0_18px_40px_-18px_rgba(0,0,0,0.6)] hover:ring-4 hover:ring-white/15 transition"
+          >
+            <Search className="w-5 h-5 text-[#7C3AED]" />
+            <span className="flex-1 min-w-0">
+              <span className="block text-[15px] font-semibold">Who needs help?</span>
+              <span className="block text-[12.5px] text-slate-500 truncate">Name, company, phone, email or GSTIN</span>
+            </span>
+            <kbd className="hidden sm:inline text-[11px] font-semibold text-slate-500 border border-slate-200 rounded px-1.5 py-0.5">Ctrl K</kbd>
+          </button>
+
+          <div className="mt-4 flex flex-wrap gap-2">
+            {[
+              { to: '/admin/communication', icon: Megaphone, label: 'Post a banner' },
+              { to: '/admin/features', icon: ToggleRight, label: 'Switch a module off' },
+              { to: '/admin/bulk', icon: Layers, label: 'Change a setting for everyone' },
+            ].map((a) => (
+              <Link key={a.to} to={a.to} className="inline-flex items-center gap-2 h-9 px-3.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] text-[13px] text-white/90 transition-colors">
+                <a.icon className="w-4 h-4 text-white/60" /> {a.label}
+              </Link>
+            ))}
+          </div>
+        </div>
+
+        {/* Every service, last 4 hours */}
+        <div className="min-w-0">
+          <div className="flex items-baseline justify-between mb-2">
+            <span className="text-[13px] text-white/60">
+              Services{checks[0]?.history[0] ? ` · since ${time(checks[0].history.slice(-48)[0].t)}` : ''}
+            </span>
+            <Link to="/admin/health" className="text-[13px] text-white/80 hover:text-white inline-flex items-center gap-1">Health details <ArrowRight className="w-3.5 h-3.5" /></Link>
+          </div>
+          {health.failed && !checks.length ? (
+            <p className="text-sm text-white/60 py-6">Health monitoring isn’t answering. Open System health to see why.</p>
+          ) : !checks.length ? (
+            <p className="text-sm text-white/60 py-6">Waiting for the first checks…</p>
+          ) : (
+            <div className="grid md:grid-cols-2 gap-x-8">
+              {[...down, ...degraded, ...checks.filter((c) => c.status === 'ok')].map((c) => <ServiceRow key={c.check_key} check={c} />)}
+            </div>
+          )}
+        </div>
       </div>
-    </Card>
+    </section>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Status hero: one sentence that says whether anything needs the admin now.
+// Needs you: only shown when something does.
 // ---------------------------------------------------------------------------
 
-function StatusHero() {
+function NeedsYou() {
   const pulse = usePulse();
-  const level = pulseLevel(pulse);
-
-  const look = {
-    ok: {
-      wrap: 'from-emerald-500/10 via-emerald-500/5 to-transparent border-emerald-200 dark:border-emerald-500/30',
-      icon: <CheckCircle2 />, tone: 'green' as const,
-      title: 'All clear. Everything is running normally.',
-      text: 'No incidents and no new errors in the last hour. Nothing needs you right now.',
-    },
-    degraded: {
-      wrap: 'from-amber-500/15 via-amber-500/5 to-transparent border-amber-300 dark:border-amber-500/40',
-      icon: <CircleAlert />, tone: 'amber' as const,
-      title: 'Something needs your attention.',
-      text: 'Most things work, but users may be running into problems. Start with the items below.',
-    },
-    down: {
-      wrap: 'from-red-500/15 via-red-500/5 to-transparent border-red-300 dark:border-red-500/40',
-      icon: <OctagonAlert />, tone: 'red' as const,
-      title: 'Emergency: part of the platform is down.',
-      text: 'Users are affected. Follow the steps below, and tell users with a banner if it will take a while.',
-    },
-  }[level];
-
-  const items: Array<{ key: string; icon: ReactNode; text: ReactNode; to: string; action: string; tone: 'red' | 'amber' }> = [];
-  for (const i of pulse.incidents) {
-    items.push({
-      key: `inc-${i.title}`, icon: <Activity />, tone: i.severity === 'down' ? 'red' : 'amber',
-      text: <><strong>{i.title}</strong> <span className="text-muted-foreground">· {i.severity === 'down' ? 'down' : 'degraded'} for {timeAgo(i.started_at).replace(' ago', '')}</span></>,
-      to: '/admin/health', action: 'See what failed',
-    });
-  }
-  if (pulse.errorsLastHour > 0) {
-    items.push({
-      key: 'errors', icon: <Bug />, tone: pulse.crashes24h > 0 ? 'red' : 'amber',
-      text: <><strong>{num(pulse.errorsLastHour)} error{pulse.errorsLastHour === 1 ? '' : 's'}</strong> users hit in the last hour <span className="text-muted-foreground">· {num(pulse.usersAffected24h)} users affected today</span></>,
-      to: '/admin/errors', action: 'See the errors',
-    });
-  }
-
+  const rows = [
+    ...pulse.incidents.map((i) => ({
+      key: `i-${i.title}`,
+      title: i.title,
+      detail: `${i.severity === 'down' ? 'Down' : 'Slow or failing'} for ${timeAgo(i.started_at).replace(' ago', '')}. You were emailed when it started.`,
+      to: '/admin/health',
+      action: 'See what failed',
+    })),
+    ...(pulse.errorsLastHour > 0 ? [{
+      key: 'errors',
+      title: `${num(pulse.errorsLastHour)} error${pulse.errorsLastHour === 1 ? '' : 's'} in the last hour`,
+      detail: pulse.crashes24h ? `${num(pulse.crashes24h)} were crashes today. Those are bugs in the app.` : 'Open them to see who was affected and why.',
+      to: '/admin/errors',
+      action: 'Open errors',
+    }] : []),
+  ];
+  if (!rows.length) return null;
   return (
-    <section className={`relative overflow-hidden rounded-2xl border bg-gradient-to-r ${look.wrap} bg-card p-5 sm:p-6 mb-6`}>
-      <div className="flex flex-col md:flex-row md:items-center gap-4">
-        <IconTile tone={look.tone} size="lg">{look.icon}</IconTile>
-        <div className="flex-1 min-w-0">
-          <h2 className="text-lg sm:text-xl font-semibold tracking-tight">{pulse.loaded ? look.title : 'Checking the platform…'}</h2>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            {pulse.loaded ? look.text : 'Looking at system health and live errors.'}
-            {pulse.healthCheckedAt && <> Last health check {timeAgo(pulse.healthCheckedAt)}.</>}
-          </p>
-        </div>
-        {level !== 'ok' && (
-          <Link
-            to="/admin/communication"
-            className="inline-flex items-center justify-center gap-1.5 h-10 px-5 rounded-full bg-accent text-white text-[13px] font-semibold shadow-[0_8px_24px_-8px_rgba(139,92,246,0.65)] hover:bg-accent/90 transition-all whitespace-nowrap"
-          >
-            <Megaphone className="w-3.5 h-3.5" /> Tell all users
+    <section className="mb-8">
+      <h2 className="text-[20px] font-semibold tracking-tight mb-3">Needs you</h2>
+      <div className="rounded-xl border border-[#FF7A1A]/40 bg-[#FF7A1A]/[0.06] divide-y divide-[#FF7A1A]/20">
+        {rows.map((r) => (
+          <Link key={r.key} to={r.to} className="group flex items-center gap-4 px-5 py-4 hover:bg-[#FF7A1A]/[0.06] transition-colors">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#FF7A1A] flex-shrink-0" />
+            <span className="flex-1 min-w-0">
+              <span className="block text-[15px] font-semibold">{r.title}</span>
+              <span className="block text-[13px] text-muted-foreground">{r.detail}</span>
+            </span>
+            <span className="text-[13px] font-semibold text-[#C2410C] dark:text-[#FF8A2A] inline-flex items-center gap-1 whitespace-nowrap">
+              {r.action} <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+            </span>
           </Link>
-        )}
+        ))}
       </div>
+    </section>
+  );
+}
 
-      {items.length > 0 && (
-        <ul className="mt-4 grid gap-2">
-          {items.map((item) => (
-            <li key={item.key}>
-              <Link to={item.to} className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-card/80 border border-border hover:border-violet-300 dark:hover:border-violet-400/40 transition-colors">
-                <IconTile tone={item.tone} size="sm">{item.icon}</IconTile>
-                <span className="flex-1 min-w-0 text-sm truncate">{item.text}</span>
-                <span className="text-xs font-semibold text-accent inline-flex items-center gap-1 whitespace-nowrap">{item.action} <ArrowRight className="w-3.5 h-3.5" /></span>
+// ---------------------------------------------------------------------------
+// Errors coming in, as a feed
+// ---------------------------------------------------------------------------
+
+function ErrorFeed() {
+  const errors = useLive<LatestError[]>('errors_summary', (r) => r.summary?.latest || [], 15_000);
+  const list = errors.data || [];
+  return (
+    <section className="min-w-0">
+      <div className="flex items-baseline justify-between mb-3">
+        <h2 className="text-[20px] font-semibold tracking-tight">Latest errors</h2>
+        <Link to="/admin/errors" className="text-[13px] font-semibold text-accent inline-flex items-center gap-1 hover:underline">All errors <ArrowRight className="w-3.5 h-3.5" /></Link>
+      </div>
+      {errors.data && !list.length ? (
+        <p className="text-[15px] text-muted-foreground py-6 border-t border-border">No open errors. When a user hits one, it appears here within seconds.</p>
+      ) : (
+        <ol className="border-t border-border">
+          {list.map((e) => (
+            <li key={e.id}>
+              <Link to={`/admin/errors?issue=${e.fingerprint}`} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3 py-3 border-b border-border hover:bg-violet-50/60 dark:hover:bg-violet-500/[0.06] transition-colors px-1">
+                <span className="text-[13px] tabular-nums text-muted-foreground pt-px">{time(e.created_at)}</span>
+                <span className="min-w-0">
+                  <span className="block text-[14px] font-medium truncate">{explainError({ kind: e.kind, request: e.message, http_status: null, message: e.message }).title}</span>
+                  <span className="block text-[13px] text-muted-foreground truncate">
+                    {e.company_name || e.user_email || 'Signed-out visitor'} · {pageName(e.page)}
+                  </span>
+                </span>
               </Link>
             </li>
           ))}
-        </ul>
+          {!errors.data && <li className="py-6 text-sm text-muted-foreground">Loading…</li>}
+        </ol>
       )}
     </section>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Quick actions: the four things an admin does most when helping.
+// The platform this week: big figures, one chart
 // ---------------------------------------------------------------------------
 
-function QuickAction({ icon, tone, title, text, onClick, to }: {
-  icon: ReactNode; tone: 'violet' | 'sky' | 'amber' | 'green'; title: string; text: string; onClick?: () => void; to?: string;
-}) {
-  const inner = (
-    <>
-      <IconTile tone={tone}>{icon}</IconTile>
-      <span className="flex-1 min-w-0">
-        <span className="block text-sm font-semibold">{title}</span>
-        <span className="block text-xs text-muted-foreground mt-0.5">{text}</span>
-      </span>
-      <ArrowRight className="w-4 h-4 text-muted-foreground group-hover:text-accent group-hover:translate-x-0.5 transition-all" />
-    </>
-  );
-  const cls = `${surface()} group flex items-center gap-3 p-4 text-left hover:shadow-[0_8px_24px_-8px_rgba(139,92,246,0.25)] hover:border-violet-300 dark:hover:border-violet-400/40 transition-all`;
-  return to ? <Link to={to} className={cls}>{inner}</Link> : <button onClick={onClick} className={cls}>{inner}</button>;
-}
+function ThisWeek() {
+  const overview = useLive<Overview>('overview', (r) => r.overview, 60_000);
+  const o = overview.data;
+  const days = o?.daily || [];
+  const max = useMemo(() => Math.max(1, ...days.map((d) => Number(d.invoices) || 0)), [days]);
+  const figures = o ? [
+    { value: num(o.active_logins_7d), label: 'people signed in' },
+    { value: num(o.invoices_7d), label: 'invoices created' },
+    { value: num(o.signups_7d), label: 'new companies' },
+    { value: inr(o.billed_this_month), label: 'billed this month' },
+  ] : [];
 
-// ---------------------------------------------------------------------------
-// Emergency playbook: what to do, in plain steps, for the common cases.
-// ---------------------------------------------------------------------------
-
-const PLAYBOOK: Array<{ icon: ReactNode; tone: 'red' | 'amber' | 'violet' | 'sky'; title: string; steps: Array<{ text: string; to?: string; finder?: boolean }> }> = [
-  {
-    icon: <Siren />, tone: 'red', title: 'The app is down for everyone',
-    steps: [
-      { text: 'Open System health and see which check is red', to: '/admin/health' },
-      { text: 'Post a critical banner so users know you are on it', to: '/admin/communication' },
-      { text: 'When it recovers, you get an email; remove the banner' },
-    ],
-  },
-  {
-    icon: <LogIn />, tone: 'amber', title: 'One user can’t sign in',
-    steps: [
-      { text: 'Find them (Ctrl K) and open their account', finder: true },
-      { text: 'Use the quick fixes: unlock MPIN, confirm email, or email a reset link' },
-      { text: 'Press Help this user to tell them it’s sorted' },
-    ],
-  },
-  {
-    icon: <Bug />, tone: 'violet', title: 'A screen or module is broken',
-    steps: [
-      { text: 'Open Live errors to see who is hitting what', to: '/admin/errors' },
-      { text: 'If it is spreading, switch that module off for now', to: '/admin/features' },
-      { text: 'Mark the issue resolved when fixed; it reopens if it happens again' },
-    ],
-  },
-  {
-    icon: <FileText />, tone: 'sky', title: 'A user’s data or settings are wrong',
-    steps: [
-      { text: 'Find the user and open View as user to see what they see', finder: true },
-      { text: 'Fix the record in Data fixes or Company & settings' },
-      { text: 'Every change is in the Audit log and can be checked later', to: '/admin/audit-log' },
-    ],
-  },
-];
-
-function Playbook() {
   return (
-    <Card title="Emergency playbook" subtitle="What to do, step by step" icon={<LifeBuoy />}>
-      <div className="grid md:grid-cols-2 gap-3">
-        {PLAYBOOK.map((p) => (
-          <div key={p.title} className="rounded-xl border border-violet-100 dark:border-violet-400/15 bg-violet-50/40 dark:bg-violet-500/[0.04] p-4">
-            <div className="flex items-center gap-2.5 mb-2.5">
-              <IconTile tone={p.tone} size="sm">{p.icon}</IconTile>
-              <div className="text-sm font-semibold">{p.title}</div>
-            </div>
-            <ol className="space-y-1.5">
-              {p.steps.map((s, i) => (
-                <li key={i} className="flex items-start gap-2 text-[13px]">
-                  <span className="mt-px w-5 h-5 flex-shrink-0 rounded-full bg-card border border-violet-200 dark:border-violet-400/25 text-[11px] font-semibold text-violet-700 dark:text-violet-300 inline-flex items-center justify-center">{i + 1}</span>
-                  {s.to ? <Link to={s.to} className="hover:text-accent underline-offset-2 hover:underline">{s.text}</Link>
-                    : s.finder ? <button onClick={openFinder} className="text-left hover:text-accent hover:underline underline-offset-2">{s.text}</button>
-                      : <span>{s.text}</span>}
-                </li>
-              ))}
-            </ol>
+    <section className="min-w-0">
+      <div className="flex items-baseline justify-between mb-3">
+        <h2 className="text-[20px] font-semibold tracking-tight">This week</h2>
+        <Link to="/admin/users" className="text-[13px] font-semibold text-accent inline-flex items-center gap-1 hover:underline">
+          {o ? `${num(o.companies)} companies` : 'Users'} <ArrowRight className="w-3.5 h-3.5" />
+        </Link>
+      </div>
+      <div className="grid grid-cols-2 border-t border-l border-border">
+        {(figures.length ? figures : Array.from({ length: 4 }, () => ({ value: '…', label: '' }))).map((f, i) => (
+          <div key={i} className="border-b border-r border-border px-4 py-4">
+            <div className="text-[30px] leading-none font-semibold tracking-[-0.02em] tabular-nums">{f.value}</div>
+            <div className="mt-1.5 text-[13px] text-muted-foreground">{f.label}</div>
           </div>
         ))}
       </div>
-    </Card>
+      {days.length > 0 && (
+        <div className="mt-5">
+          <div className="flex items-baseline justify-between text-[13px] text-muted-foreground mb-2">
+            <span>Invoices per day, last 30 days</span>
+            <span className="tabular-nums">peak {num(max)}</span>
+          </div>
+          <div className="flex items-end gap-[3px] h-20" role="img" aria-label="Invoices created per day over the last 30 days">
+            {days.map((d) => (
+              <span
+                key={d.day}
+                className="flex-1 rounded-t-[3px] bg-[#7C3AED] hover:bg-[#FF7A1A] transition-colors min-h-[2px]"
+                style={{ height: `${(Number(d.invoices) / max) * 100}%` }}
+                title={`${new Date(d.day).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}: ${d.invoices} invoices, ${d.signups} signups`}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -236,91 +317,15 @@ function Playbook() {
 // Page
 // ---------------------------------------------------------------------------
 
-function SectionTitle({ children, hint }: { children: ReactNode; hint?: ReactNode }) {
-  return (
-    <div className="flex items-end justify-between gap-2 mb-3 px-1">
-      <h3 className="text-[15px] font-semibold tracking-tight">{children}</h3>
-      {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
-    </div>
-  );
-}
-
 export function AdminOverview() {
-  const navigate = useNavigate();
-  const [data, setData] = useState<Overview | null>(null);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
-
-  const load = useCallback(async () => {
-    try {
-      const result = await adminApi<{ overview: Overview }>('overview');
-      setData(result.overview);
-      setError('');
-    } catch (err: any) {
-      setError(err?.message || 'Could not load the overview');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-  useLiveRefresh(load, 30_000);
-
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-
   return (
     <>
-      <PageHeader
-        eyebrow="Command centre"
-        title={greeting}
-        subtitle="Everything that needs you, live. Problems show at the top the moment they happen."
-        actions={<LiveTag />}
-      />
-
-      <StatusHero />
-
-      <SectionTitle>Quick actions</SectionTitle>
-      <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3 mb-6">
-        <QuickAction icon={<LifeBuoy />} tone="green" title="Find & help a user" text="Search by name, phone, email or GSTIN" onClick={openFinder} />
-        <QuickAction icon={<Megaphone />} tone="violet" title="Tell all users" text="Banner in the app or an email" to="/admin/communication" />
-        <QuickAction icon={<ToggleRight />} tone="amber" title="Switch a module off" text="Stop a broken screen for everyone" to="/admin/features" />
-        <QuickAction icon={<Layers />} tone="sky" title="Change a setting for many" text="One setting, every company, undoable" to="/admin/bulk" />
+      <Board />
+      <NeedsYou />
+      <div className="grid lg:grid-cols-2 gap-x-10 gap-y-10">
+        <ErrorFeed />
+        <ThisWeek />
       </div>
-
-      <SectionTitle hint="Updates live">Live monitoring</SectionTitle>
-      <div className="grid gap-4 mb-6">
-        <SystemHealthCard />
-        <LiveErrorsCard />
-      </div>
-
-      <div className="mb-6"><Playbook /></div>
-
-      <SectionTitle hint={<button onClick={() => navigate('/admin/users')} className="font-semibold text-accent hover:underline">All users</button>}>Platform at a glance</SectionTitle>
-      {error && <ErrorBox message={error} onRetry={load} />}
-      {!data && loading && <Spinner />}
-      {data && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <StatTile label="Companies" icon={<Users />} value={num(data.companies)} hint={`${num(data.active_companies)} active · ${num(data.signups_7d)} new this week`} />
-            <StatTile label="Signed in (7 days)" icon={<LogIn />} tone="sky" value={num(data.active_logins_7d)} hint={`${num(data.active_companies_7d)} companies billed this week`} />
-            <StatTile label="Invoices" icon={<FileText />} tone="amber" value={num(data.invoices)} hint={`${num(data.issued_invoices)} issued · ${num(data.invoices_7d)} this week`} />
-            <StatTile label="Billed on platform" icon={<IndianRupee />} tone="green" value={inr(data.billed_total)} hint={`${inr(data.billed_this_month)} this month`} />
-          </div>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <StatTile label="New signups (30 days)" icon={<UserPlus />} value={num(data.signups_30d)} />
-            <StatTile label="Customers" icon={<Users />} tone="sky" value={num(data.customers)} />
-            <StatTile label="Items" icon={<Layers />} tone="amber" value={num(data.items)} />
-            <StatTile label="Quotations · Auditors" icon={<FileText />} tone="slate" value={`${num(data.quotations)} · ${num(data.auditors)}`} />
-          </div>
-          <div className="grid lg:grid-cols-2 gap-4">
-            <DailyChart data={data.daily || []} dataKey="signups" label="Signups" />
-            <DailyChart data={data.daily || []} dataKey="invoices" label="Invoices created" />
-          </div>
-        </div>
-      )}
     </>
   );
 }

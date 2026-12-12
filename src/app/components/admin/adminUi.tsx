@@ -128,10 +128,10 @@ export function Card({
     <section className={`${surface(tone)} ${className}`}>
       {(title || actions) && (
         <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-b border-violet-100 dark:border-violet-400/10">
-          <div className="flex items-center gap-2.5 min-w-0">
-            {icon && <IconTile tone={tone === 'default' ? 'violet' : tone === 'danger' ? 'red' : tone === 'warning' ? 'amber' : 'green'} size="sm">{icon}</IconTile>}
+          <div className="flex items-center gap-2 min-w-0">
+            {icon && <span className={`flex-shrink-0 [&>svg]:w-4 [&>svg]:h-4 ${tone === 'danger' ? 'text-red-600' : tone === 'warning' ? 'text-[#C2410C]' : 'text-[#7C3AED] dark:text-violet-300'}`}>{icon}</span>}
             <div className="min-w-0">
-              <h2 className="text-[14px] font-semibold tracking-tight text-foreground">{title}</h2>
+              <h2 className="text-[15px] font-semibold tracking-tight text-foreground">{title}</h2>
               {subtitle && <p className="text-xs text-muted-foreground mt-0.5">{subtitle}</p>}
             </div>
           </div>
@@ -343,13 +343,10 @@ export function StatTile({
   label, value, hint, icon, tone = 'violet',
 }: { label: string; value: ReactNode; hint?: ReactNode; icon?: ReactNode; tone?: IconTone }) {
   return (
-    <div className={`${surface()} px-4 py-4 hover:shadow-[0_8px_24px_-8px_rgba(139,92,246,0.25)] hover:border-violet-300 dark:hover:border-violet-400/40 transition-all`}>
-      <div className="flex items-start justify-between gap-2">
-        <div className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
-        {icon && <IconTile tone={tone} size="sm">{icon}</IconTile>}
-      </div>
-      <div className="mt-1.5 text-[26px] leading-tight font-semibold tracking-tight tabular-nums text-foreground">{value}</div>
-      {hint && <div className="mt-1 text-xs text-muted-foreground">{hint}</div>}
+    <div className={`${surface()} px-4 py-4`} data-icon={icon ? tone : undefined}>
+      <div className="text-[28px] leading-none font-semibold tracking-[-0.02em] tabular-nums text-foreground">{value}</div>
+      <div className="mt-2 text-[13px] text-foreground/80">{label}</div>
+      {hint && <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div>}
     </div>
   );
 }
@@ -362,11 +359,10 @@ export function PageHeader({
   title, subtitle, actions, eyebrow,
 }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; eyebrow?: string }) {
   return (
-    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">
+    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6" data-section={eyebrow}>
       <div className="min-w-0">
-        {eyebrow && <div className="text-[11px] uppercase tracking-[0.16em] font-semibold text-accent/80">{eyebrow}</div>}
-        <h1 className="mt-1 text-2xl sm:text-[26px] font-semibold tracking-tight text-foreground">{title}</h1>
-        {subtitle && <p className="text-sm text-muted-foreground mt-1">{subtitle}</p>}
+        <h1 className="text-[28px] sm:text-[32px] leading-[1.1] font-semibold tracking-[-0.02em] text-foreground">{title}</h1>
+        {subtitle && <p className="text-[15px] text-muted-foreground mt-1.5 max-w-[46rem]">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>

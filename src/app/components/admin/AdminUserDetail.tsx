@@ -122,7 +122,6 @@ export function AdminUserDetail() {
 
       {/* Profile card: who this is, their state, and the fixes needed most often. */}
       <section className={`${surface(suspended ? 'danger' : 'default')} overflow-hidden mb-5`}>
-        <div className="h-1.5 bg-gradient-to-r from-violet-600 via-violet-400 to-sky-400" />
         <div className="p-5 flex flex-col lg:flex-row lg:items-center gap-4">
           <div className="flex items-center gap-4 min-w-0 flex-1">
             <div className="w-14 h-14 rounded-xl border border-violet-200 dark:border-violet-400/25 bg-violet-50 dark:bg-violet-500/10 flex items-center justify-center overflow-hidden flex-shrink-0">
@@ -131,8 +130,7 @@ export function AdminUserDetail() {
                 : <span className="text-xl font-semibold text-violet-600 dark:text-violet-300">{String(company.company_name || '?')[0]}</span>}
             </div>
             <div className="min-w-0">
-              <div className="text-[11px] uppercase tracking-[0.16em] font-semibold text-accent/80">Account</div>
-              <h1 className="text-[22px] font-semibold tracking-tight truncate">{company.company_name}</h1>
+              <h1 className="text-[26px] leading-tight font-semibold tracking-[-0.02em] truncate">{company.company_name}</h1>
               <div className="text-sm text-muted-foreground truncate">
                 {owner?.full_name || '—'} · {auth?.email || owner?.email || company.email}
                 {company.phone ? ` · ${company.phone}` : ''}
