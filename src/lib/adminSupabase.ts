@@ -15,6 +15,12 @@ export const adminSupabase = createClient(clientUrl, publicAnonKey, {
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: false,
+    // No cross-tab lock. supabase-js otherwise serialises every session read
+    // through navigator.locks; an admin tab left open (live polling every few
+    // seconds) could hold that lock and leave a newly opened tab stuck on
+    // "Checking admin session…" forever. There is a single admin, so tabs
+    // racing a token refresh is harmless (refresh tokens tolerate reuse).
+    lock: async (_name, _acquireTimeout, fn) => fn(),
   },
 });
 

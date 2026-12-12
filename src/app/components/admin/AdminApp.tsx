@@ -1,7 +1,7 @@
 import { ReactElement, createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { adminApi, adminSupabase } from '../../../lib/adminSupabase';
-import { Spinner } from './adminUi';
+import { Button, Spinner } from './adminUi';
 import { AdminLogin } from './AdminLogin';
 import { AdminResetPassword } from './AdminResetPassword';
 import { AdminLayout } from './AdminLayout';
@@ -15,7 +15,7 @@ import { AdminErrors } from './AdminErrors';
 import { AdminBulk } from './AdminBulk';
 import { AdminHealth } from './AdminHealth';
 
-type Status = 'loading' | 'signedOut' | 'ready';
+type Status = 'loading' | 'signedOut' | 'ready' | 'stuck';
 
 interface AdminSession {
   status: Status;
@@ -34,9 +34,25 @@ export function useAdminSession() {
 }
 
 function RequireAdmin({ children }: { children: ReactElement }) {
-  const { status } = useAdminSession();
+  const { status, refresh, signOut } = useAdminSession();
   const location = useLocation();
   if (status === 'loading') return <Spinner label="Checking admin session…" />;
+  if (status === 'stuck') {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4">
+        <div className="max-w-sm text-center">
+          <h1 className="text-xl font-semibold">The admin panel couldn’t load</h1>
+          <p className="text-sm text-muted-foreground mt-2">
+            Checking your admin session took too long. This is usually a slow connection, or an old admin tab holding on to the login.
+          </p>
+          <div className="mt-5 flex justify-center gap-2">
+            <Button variant="primary" onClick={() => { refresh(); }}>Try again</Button>
+            <Button onClick={() => { signOut(); }}>Sign in again</Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (status !== 'ready') return <Navigate to="/admin/login" replace state={{ from: location.pathname }} />;
   return children;
 }
@@ -47,20 +63,36 @@ export default function AdminApp() {
   const [email, setEmail] = useState('');
 
   const refresh = useCallback(async () => {
-    const { data } = await adminSupabase.auth.getSession();
-    if (!data.session) {
+    // Never spin forever: if the session check doesn't answer in 15 s, say so
+    // and offer to retry or sign in again.
+    const timeout = <T,>(promise: Promise<T>) => Promise.race([
+      promise,
+      new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error('timeout')), 15_000)),
+    ]);
+    let session;
+    try {
+      session = (await timeout(adminSupabase.auth.getSession())).data.session;
+    } catch {
+      setStatus('stuck');
+      return { ok: false, error: 'The admin session check timed out' };
+    }
+    if (!session) {
       setStatus('signedOut');
       setEmail('');
       return { ok: false };
     }
     try {
-      const result = await adminApi<{ email: string }>('whoami');
+      const result = await timeout(adminApi<{ email: string }>('whoami'));
       setEmail(result.email);
       setStatus('ready');
       return { ok: true };
     } catch (error: any) {
+      if (error?.message === 'timeout') {
+        setStatus('stuck');
+        return { ok: false, error: 'The server did not answer in time' };
+      }
       // Not on the admin list (or an expired session): drop the session.
-      await adminSupabase.auth.signOut();
+      await adminSupabase.auth.signOut({ scope: 'local' });
       setStatus('signedOut');
       setEmail('');
       return { ok: false, error: error?.message || 'Not an admin' };
@@ -68,9 +100,10 @@ export default function AdminApp() {
   }, []);
 
   const signOut = useCallback(async () => {
-    await adminSupabase.auth.signOut();
+    // Leave the panel straight away; telling the server can finish behind it.
     setStatus('signedOut');
     setEmail('');
+    await adminSupabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
   }, []);
 
   useEffect(() => {

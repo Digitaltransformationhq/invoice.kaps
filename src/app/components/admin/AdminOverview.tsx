@@ -71,9 +71,9 @@ function ServiceRow({ check }: { check: Check }) {
   const pad = Math.max(0, 48 - cells.length);
   const bad = check.status !== 'ok';
   return (
-    <div className="grid grid-cols-[minmax(0,9.5rem)_minmax(0,1fr)_3.2rem] items-center gap-3 py-[5px]" title={check.message || ''}>
+    <div className="grid grid-cols-[minmax(0,10rem)_minmax(8rem,1fr)_2.75rem] items-center gap-3 py-[3px]" title={check.message || ''}>
       <span className={`text-[13px] truncate ${bad ? 'text-[#FFB27A] font-semibold' : 'text-white/80'}`}>{check.label}</span>
-      <span className="flex gap-[2px] h-[18px]">
+      <span className="flex gap-px h-[16px]">
         {Array.from({ length: pad }).map((_, i) => <span key={`p${i}`} className="flex-1 rounded-[2px] bg-white/[0.07]" />)}
         {cells.map((h, i) => (
           <span
@@ -127,7 +127,7 @@ function Board() {
           <p className="mt-3 text-[15px] text-white/65 max-w-[34rem]">
             {checks.length ? `${healthy} of ${checks.length} services healthy` : 'No health checks yet'}
             {' · '}{num(pulse.errorsLastHour)} error{pulse.errorsLastHour === 1 ? '' : 's'} in the last hour
-            {pulse.usersAffected24h ? ` · ${num(pulse.usersAffected24h)} users affected today` : ''}
+            {pulse.usersAffected24h ? ` · ${num(pulse.usersAffected24h)} user${pulse.usersAffected24h === 1 ? '' : 's'} affected today` : ''}
           </p>
 
           <button
@@ -168,7 +168,7 @@ function Board() {
           ) : !checks.length ? (
             <p className="text-sm text-white/60 py-6">Waiting for the first checks…</p>
           ) : (
-            <div className="grid md:grid-cols-2 gap-x-8">
+            <div>
               {[...down, ...degraded, ...checks.filter((c) => c.status === 'ok')].map((c) => <ServiceRow key={c.check_key} check={c} />)}
             </div>
           )}
