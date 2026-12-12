@@ -2,6 +2,7 @@ import { ReactElement, createContext, useCallback, useContext, useEffect, useSta
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { adminApi, adminSupabase } from '../../../lib/adminSupabase';
 import { Button, Spinner } from './adminUi';
+import './admin-hud.css';
 import { AdminLogin } from './AdminLogin';
 import { AdminResetPassword } from './AdminResetPassword';
 import { AdminLayout } from './AdminLayout';
@@ -120,8 +121,16 @@ export default function AdminApp() {
   useEffect(() => {
     const previous = document.title;
     document.title = 'Admin · GSTInvoice Pro';
+    // The admin deck is always dark. Set on <html> so menus and dialogs that
+    // render outside the admin tree (portals, toasts) are dark too.
+    const root = document.documentElement;
+    const hadDark = root.classList.contains('dark');
+    root.classList.add('dark');
+    root.style.colorScheme = 'dark';
     return () => {
       document.title = previous;
+      if (!hadDark) root.classList.remove('dark');
+      root.style.colorScheme = '';
     };
   }, []);
 
