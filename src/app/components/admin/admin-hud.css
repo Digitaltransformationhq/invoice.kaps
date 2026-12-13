@@ -1,118 +1,55 @@
 /* =============================================================================
- * Admin "command deck" look. Loaded only with the admin panel (lazy chunk).
- * Palette: the brand's navy #1F1B47 and deep space #07061a, violet #7C3AED /
- * #A78BFA as the system colour, orange #FF7A1A (logo) for anything that needs
- * the admin, cyan only for live telemetry.
+ * Admin console look: solid dark surfaces, crisp type, colour only for data
+ * and state. No glass, no glow, no grid. Loaded only with the admin panel.
+ * Accent: the brand's violet #7C3AED; orange #FF7A1A (logo) for "needs you".
  * ========================================================================== */
-@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap');
 
 .hud-root {
-  --hud-violet: #a78bfa;
-  --hud-violet-strong: #7c3aed;
-  --hud-orange: #ff7a1a;
-  --hud-cyan: #5eead4;
-  --hud-ok: #34d399;
-  --hud-warn: #fbbf24;
-  --hud-down: #f43f5e;
-  --hud-line: rgba(167, 139, 250, 0.22);
-  background: #07061a;
+  --page: #0b0a10;
+  --card: #141319;
+  --raised: #1b1a22;
+  --line: rgba(255, 255, 255, 0.06);
+  background: var(--page);
 }
 
-/* Deep space backdrop: violet nebula glow, a faint navigation grid, and the
- * logo's orange as a far-off light. Fixed, so content glides over it. */
-.hud-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(1200px 600px at 75% -10%, rgba(124, 58, 237, 0.28), transparent 60%),
-    radial-gradient(900px 500px at -10% 110%, rgba(255, 122, 26, 0.10), transparent 60%),
-    radial-gradient(700px 400px at 40% 50%, rgba(31, 27, 71, 0.55), transparent 70%),
-    #07061a;
-}
-.hud-backdrop::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background-image:
-    linear-gradient(rgba(167, 139, 250, 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(167, 139, 250, 0.06) 1px, transparent 1px);
-  background-size: 48px 48px;
-  mask-image: radial-gradient(ellipse at 60% 30%, #000 30%, transparent 80%);
-}
-.hud-backdrop::after {
-  /* Scan lines, very faint. */
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(to bottom, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 3px);
-}
+/* Kept as an element for layout stability; the page is a flat colour. */
+.hud-backdrop { position: fixed; inset: 0; z-index: 0; pointer-events: none; background: var(--page); }
 
 /* Type */
-.hud-display, .hud-display * { font-family: 'Orbitron', 'Inter', sans-serif; letter-spacing: 0.02em; }
-.hud-mono, .hud-mono * { font-family: 'JetBrains Mono', ui-monospace, monospace; }
-.hud-label { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(196, 181, 253, 0.7); }
+.hud-root, .hud-root * { font-family: 'Geist', 'Inter', system-ui, sans-serif; }
+.hud-display, .hud-display * { font-family: 'Geist', 'Inter', sans-serif; letter-spacing: -0.02em; font-feature-settings: 'tnum'; }
+.hud-mono, .hud-mono * { font-family: 'Geist Mono', ui-monospace, monospace; letter-spacing: 0; }
+.hud-label { font-size: 11.5px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: #6f6e7a; }
+/* Sort buttons inside table headers read exactly like the other headers. */
+.hud-label * { font-family: inherit; font-size: inherit; letter-spacing: inherit; text-transform: inherit; }
 
-/* Glass panel with glowing hairline and HUD corner brackets. */
+/* Card: one solid surface with a hairline edge. */
 .hud-panel {
   position: relative;
-  background: linear-gradient(180deg, rgba(31, 27, 71, 0.55), rgba(13, 12, 36, 0.72));
-  border: 1px solid var(--hud-line);
-  border-radius: 14px;
-  box-shadow: 0 0 0 1px rgba(124, 58, 237, 0.06) inset, 0 20px 60px -30px rgba(124, 58, 237, 0.45);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
 }
-.hud-panel::before {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  pointer-events: none;
-  --c: rgba(196, 181, 253, 0.85);
-  --l: 16px;
-  background:
-    linear-gradient(var(--c), var(--c)) top left / var(--l) 2px no-repeat,
-    linear-gradient(var(--c), var(--c)) top left / 2px var(--l) no-repeat,
-    linear-gradient(var(--c), var(--c)) top right / var(--l) 2px no-repeat,
-    linear-gradient(var(--c), var(--c)) top right / 2px var(--l) no-repeat,
-    linear-gradient(var(--c), var(--c)) bottom left / var(--l) 2px no-repeat,
-    linear-gradient(var(--c), var(--c)) bottom left / 2px var(--l) no-repeat,
-    linear-gradient(var(--c), var(--c)) bottom right / var(--l) 2px no-repeat,
-    linear-gradient(var(--c), var(--c)) bottom right / 2px var(--l) no-repeat;
-}
-.hud-panel.is-alert { border-color: rgba(255, 122, 26, 0.55); box-shadow: 0 0 0 1px rgba(255, 122, 26, 0.12) inset, 0 20px 60px -24px rgba(255, 122, 26, 0.45); }
-.hud-panel.is-alert::before { --c: rgba(255, 158, 87, 0.95); }
-.hud-panel.is-down { border-color: rgba(244, 63, 94, 0.6); box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.14) inset, 0 20px 60px -24px rgba(244, 63, 94, 0.5); }
-.hud-panel.is-down::before { --c: rgba(251, 113, 133, 0.95); }
+.hud-panel.is-alert { border-color: rgba(255, 122, 26, 0.35); }
+.hud-panel.is-down { border-color: rgba(244, 63, 94, 0.45); }
 
-/* Glow text */
-.hud-glow { text-shadow: 0 0 18px rgba(167, 139, 250, 0.55), 0 0 2px rgba(255, 255, 255, 0.4); }
-.hud-glow-ok { text-shadow: 0 0 18px rgba(52, 211, 153, 0.55); }
-.hud-glow-warn { text-shadow: 0 0 18px rgba(255, 122, 26, 0.6); }
-.hud-glow-down { text-shadow: 0 0 18px rgba(244, 63, 94, 0.65); }
+/* Old glow helpers: no glow in this look. */
+.hud-glow, .hud-glow-ok, .hud-glow-warn, .hud-glow-down { text-shadow: none; }
 
-/* Motion */
-@keyframes hud-spin { to { transform: rotate(360deg); } }
-@keyframes hud-spin-rev { to { transform: rotate(-360deg); } }
+/* Motion: only for live state. */
 @keyframes hud-blink { 50% { opacity: 0; } }
-@keyframes hud-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
-@keyframes hud-sweep { to { transform: rotate(360deg); } }
-@keyframes hud-dash { to { stroke-dashoffset: -40; } }
+@keyframes hud-pulse { 0%, 100% { opacity: 0.6; } 50% { opacity: 1; } }
+@keyframes hud-breathe { 0%, 100% { transform: scale(1); opacity: 0.5; } 50% { transform: scale(2.4); opacity: 0; } }
 
-.hud-spin { animation: hud-spin 28s linear infinite; transform-origin: center; transform-box: fill-box; }
-.hud-spin-rev { animation: hud-spin-rev 44s linear infinite; transform-origin: center; transform-box: fill-box; }
-.hud-sweep { animation: hud-sweep 6s linear infinite; transform-origin: center; transform-box: fill-box; }
 .hud-caret { animation: hud-blink 1.1s steps(1) infinite; }
 .hud-pulse { animation: hud-pulse 2.4s ease-in-out infinite; }
-.hud-flow { stroke-dasharray: 4 6; animation: hud-dash 2.2s linear infinite; }
+.hud-breathe { animation: hud-breathe 2.2s ease-out infinite; transform-origin: center; }
 
 @media (prefers-reduced-motion: reduce) {
-  .hud-spin, .hud-spin-rev, .hud-sweep, .hud-caret, .hud-pulse, .hud-flow { animation: none; }
+  .hud-caret, .hud-pulse, .hud-breathe { animation: none; }
 }
 
-/* Thin violet scrollbars inside the deck */
 .hud-root ::-webkit-scrollbar { width: 8px; height: 8px; }
-.hud-root ::-webkit-scrollbar-thumb { background: rgba(167, 139, 250, 0.25); border-radius: 8px; }
+.hud-root ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.1); border-radius: 8px; }
 .hud-root ::-webkit-scrollbar-track { background: transparent; }

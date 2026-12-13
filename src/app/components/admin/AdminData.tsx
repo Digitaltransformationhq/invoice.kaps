@@ -489,7 +489,7 @@ export function RecordTable({
     <div className="space-y-3">
       {!compact && (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="relative w-full sm:w-72">
+          <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[16rem]">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
             <input className={`${inputClass} pl-9`} placeholder={`Search ${meta?.label.toLowerCase() || table}…`} value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>

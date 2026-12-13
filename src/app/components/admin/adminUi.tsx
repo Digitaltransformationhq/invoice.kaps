@@ -90,8 +90,8 @@ export function humanize(column: string) {
 }
 
 // ---------------------------------------------------------------------------
-// Look: the app's own design language (violet-tinted surfaces, uppercase
-// eyebrows, gradient icon tiles), so the admin panel feels like the product.
+// Look: a dark console in the brand's colours. Hairline glass panels, one
+// typeface family, colour kept for state and the primary action.
 // ---------------------------------------------------------------------------
 
 export type Tone = 'default' | 'danger' | 'warning' | 'success';
@@ -103,14 +103,14 @@ const SURFACE_BORDER: Record<Tone, string> = {
   success: 'border-emerald-300 dark:border-emerald-500/40',
 };
 
-/** The card surface used everywhere in the admin panel: a glass HUD panel. */
+/** The card surface used everywhere in the admin panel: a hairline glass panel. */
 export const surface = (tone: Tone = 'default') =>
   `hud-panel ${tone === 'danger' ? 'is-down' : tone === 'warning' ? 'is-alert' : ''}`;
 void SURFACE_BORDER;
 
-/** Table header row: telemetry labels. */
+/** Table header row: small monospaced labels. */
 export const tableHeadClass =
-  'bg-violet-500/[0.08] border-b border-violet-400/20 hud-label [&_th]:font-medium';
+  'border-b border-white/[0.06] hud-label [&_th]:font-medium';
 
 export function Card({
   title, subtitle, icon, actions, children, className = '', tone = 'default', flush = false,
@@ -128,7 +128,7 @@ export function Card({
   return (
     <section className={`${surface(tone)} ${className}`}>
       {(title || actions) && (
-        <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-b border-violet-100 dark:border-violet-400/10">
+        <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 ">
           <div className="flex items-center gap-2 min-w-0">
             {icon && <span className={`flex-shrink-0 [&>svg]:w-4 [&>svg]:h-4 ${tone === 'danger' ? 'text-red-600' : tone === 'warning' ? 'text-[#C2410C]' : 'text-[#7C3AED] dark:text-violet-300'}`}>{icon}</span>}
             <div className="min-w-0">
@@ -164,10 +164,10 @@ export function IconTile({ tone = 'violet', size = 'md', children }: { tone?: Ic
 type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
 
 const BUTTON_STYLES: Record<ButtonVariant, string> = {
-  primary: 'bg-gradient-to-b from-[#8b5cf6] to-[#6d28d9] text-white border border-violet-300/30 hover:brightness-110 shadow-[0_0_24px_-6px_rgba(139,92,246,0.85)]',
-  secondary: 'bg-white/[0.04] border border-violet-400/25 text-foreground hover:bg-violet-500/10 hover:border-violet-400/50',
+  primary: 'bg-[#7c3aed] text-white hover:bg-[#8b5cf6]',
+  secondary: 'bg-[#1b1a22] border border-white/[0.06] text-foreground hover:bg-[#23222b]',
   danger: 'bg-red-600 text-white hover:bg-red-700 shadow-[0_6px_18px_-8px_rgba(220,38,38,0.6)]',
-  ghost: 'text-foreground hover:bg-violet-50 dark:hover:bg-violet-500/10',
+  ghost: 'text-foreground hover:bg-white/[0.06]',
 };
 
 export function Button({
@@ -240,7 +240,7 @@ export function Toggle({ checked, onChange, disabled }: { checked: boolean; onCh
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${checked ? 'bg-accent' : 'bg-slate-300'}`}
+      className={`relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${checked ? 'bg-[#7c3aed]' : 'bg-[#2a2933]'}`}
     >
       <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-[18px]' : 'translate-x-0.5'}`} />
     </button>
@@ -248,7 +248,7 @@ export function Toggle({ checked, onChange, disabled }: { checked: boolean; onCh
 }
 
 export const inputClass =
-  'w-full h-9 px-3 border border-violet-400/25 bg-white/[0.04] rounded-lg text-[13px] placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-violet-500/25 focus:border-violet-500/60 transition';
+  'w-full h-9 px-3 border border-white/[0.06] bg-[#141319] rounded-xl text-[13px] placeholder:text-[#6f6e7a] focus:outline-none focus:ring-2 focus:ring-violet-500/25 focus:border-violet-400/60 transition';
 
 /** Dropdowns: the app's own chevron, tucked inside like everywhere else (kaps-compact-select). */
 export const selectClass = `${inputClass} kaps-compact-select`;
@@ -261,14 +261,14 @@ export function Modal({ title, onClose, children, wide = false }: { title: React
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-start sm:items-center justify-center bg-[#04030f]/75 backdrop-blur-sm p-3 overflow-y-auto" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-[80] flex items-start sm:items-center justify-center bg-black/70 p-3 overflow-y-auto" onMouseDown={onClose}>
       <div
-        className={`hud-panel !bg-[#0e0c26]/95 w-full ${wide ? 'max-w-4xl' : 'max-w-lg'} max-h-[92vh] flex flex-col`}
+        className={`hud-panel w-full ${wide ? 'max-w-4xl' : 'max-w-lg'} max-h-[92vh] flex flex-col`}
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <header className="flex items-center justify-between gap-3 px-5 py-4 border-b border-violet-100 dark:border-violet-400/10">
+        <header className="flex items-center justify-between gap-3 px-5 py-4 border-b border-white/[0.06]">
           <h3 className="text-[15px] font-semibold tracking-tight">{title}</h3>
-          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-violet-50 dark:hover:bg-violet-500/10" aria-label="Close">
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-white/[0.06]" aria-label="Close">
             <X className="w-4 h-4" />
           </button>
         </header>
@@ -344,9 +344,9 @@ export function StatTile({
   label, value, hint, icon, tone = 'violet',
 }: { label: string; value: ReactNode; hint?: ReactNode; icon?: ReactNode; tone?: IconTone }) {
   return (
-    <div className={`${surface()} px-4 py-4`} data-icon={icon ? tone : undefined}>
-      <div className="hud-display text-[24px] leading-none font-bold tabular-nums text-white hud-glow">{value}</div>
-      <div className="mt-2 hud-label">{label}</div>
+    <div className={`${surface()} px-5 py-4`} data-icon={icon ? tone : undefined}>
+      <div className="text-[13px] text-[#a3a2ad]">{label}</div>
+      <div className="hud-display mt-2 text-[28px] leading-none font-semibold tabular-nums text-white">{value}</div>
       {hint && <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div>}
     </div>
   );
@@ -362,8 +362,8 @@ export function PageHeader({
   return (
     <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6" data-section={eyebrow}>
       <div className="min-w-0">
-        {eyebrow && <div className="hud-label mb-2">// {eyebrow}</div>}
-        <h1 className="hud-display text-[24px] sm:text-[28px] leading-[1.15] font-bold text-white hud-glow">{title}</h1>
+        {eyebrow && <div className="hud-label mb-2">{eyebrow}</div>}
+        <h1 className="hud-display text-[24px] sm:text-[28px] leading-[1.15] font-semibold text-white">{title}</h1>
         {subtitle && <p className="text-[15px] text-muted-foreground mt-1.5 max-w-[46rem]">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

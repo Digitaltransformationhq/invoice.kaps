@@ -163,7 +163,7 @@ export function AdminUsers() {
       />
 
       <div className="flex flex-wrap items-center gap-2 mb-3">
-        <div className="relative w-full sm:w-80">
+        <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[16rem]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
           <input className={`${inputClass} pl-9`} placeholder="Search name, email, phone, GSTIN, city…" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
@@ -172,7 +172,7 @@ export function AdminUsers() {
             <button
               key={f.key}
               onClick={() => setFilter(f.key)}
-              className={`h-8 px-3 rounded-full text-xs font-medium border transition-colors ${filter === f.key ? 'bg-accent text-white border-accent shadow-[0_6px_18px_-8px_rgba(139,92,246,0.8)]' : 'bg-card border-violet-200 dark:border-violet-400/25 hover:bg-violet-50 dark:hover:bg-violet-500/10'}`}
+              className={`h-8 px-3 rounded-full text-xs font-medium border transition-colors ${filter === f.key ? 'bg-[#7c3aed] text-white border-[#7c3aed]' : 'bg-[#141319] border-white/[0.06] text-[#a3a2ad] hover:text-white hover:bg-[#1b1a22]'}`}
             >
               {f.label} <span className="opacity-70 tabular-nums">{counts[f.key]}</span>
             </button>

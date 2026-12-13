@@ -18,7 +18,31 @@ function releaseSplash() {
   (window as unknown as { __gipSplashDone?: () => void }).__gipSplashDone?.();
 }
 
+// After a deploy, a page opened on the previous build can ask for script files
+// that no longer exist. Loading the page again picks up the new build, so do
+// that once (per minute) instead of showing an error.
+const RELOAD_KEY = 'gip-chunk-reload-at';
+function isChunkLoadError(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  return /dynamically imported module|Importing a module script failed|error loading dynamically imported|Unable to preload CSS/i.test(message);
+}
+function reloadForNewBuild() {
+  try {
+    const last = Number(sessionStorage.getItem(RELOAD_KEY) || 0);
+    if (Date.now() - last < 60_000) return false;
+    sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+  } catch {
+    return false;
+  }
+  window.location.reload();
+  return true;
+}
+window.addEventListener('vite:preloadError', (event) => {
+  if (reloadForNewBuild()) event.preventDefault();
+});
+
 function showBootError(error: unknown) {
+  if (isChunkLoadError(error) && reloadForNewBuild()) return;
   releaseSplash();
   if (hasRenderedApp && rootElement?.childElementCount) {
     return;

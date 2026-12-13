@@ -614,7 +614,7 @@ export function AdminErrors() {
       />
 
       <div className="flex flex-wrap items-center gap-2 mb-3">
-        <div className="relative w-full sm:w-72">
+        <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[16rem]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
           <input className={`${inputClass} pl-9`} placeholder="Search message, user email, page…" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>

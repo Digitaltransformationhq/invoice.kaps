@@ -3,7 +3,7 @@
  * stale build. Vite fingerprints asset filenames, so hashed assets are safe to
  * cache immutably; HTML/navigations always go network-first so a new deploy is
  * picked up as soon as the device is online. */
-const VERSION = 'v2'; // v2: new official logo + icons
+const VERSION = 'v3'; // v3: drop caches that may hold HTML saved in place of a script
 const SHELL_CACHE = `gip-shell-${VERSION}`;
 const ASSET_CACHE = `gip-assets-${VERSION}`;
 const OFFLINE_URL = '/index.html';
@@ -68,7 +68,10 @@ self.addEventListener('fetch', (event) => {
         if (hit) return hit;
         try {
           const res = await fetch(req);
-          if (res.ok) cache.put(req, res.clone());
+          // Never cache an HTML page answered in place of a missing asset:
+          // it would break that file for good on this device.
+          const type = res.headers.get('content-type') || '';
+          if (res.ok && !type.includes('text/html')) cache.put(req, res.clone());
           return res;
         } catch {
           return hit || Response.error();

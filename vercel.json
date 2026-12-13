@@ -1,7 +1,7 @@
 {
   "rewrites": [
     { "source": "/api/sb/:sbproxypath*", "destination": "/api/proxy" },
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|assets/).*)", "destination": "/index.html" }
   ],
   "headers": [
     {

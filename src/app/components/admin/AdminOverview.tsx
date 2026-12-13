@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { ArrowUpRight, Layers, Megaphone, ToggleRight } from 'lucide-react';
+import {
+  Activity, AlertTriangle, ArrowUpRight, ChevronRight, FileText, Layers, LogIn, Megaphone, Search, ServerCog, ToggleRight, Users, Wallet,
+} from 'lucide-react';
 import { adminApi } from '../../../lib/adminSupabase';
 import { inr, num, timeAgo, useLiveRefresh } from './adminUi';
 import { explainError, pageName } from './AdminErrors';
@@ -67,174 +69,239 @@ function useClock() {
 }
 
 const COLOR: Record<Status, string> = { ok: '#34d399', degraded: '#ff7a1a', down: '#f43f5e' };
-const WORD: Record<Status, string> = { ok: 'NOMINAL', degraded: 'DEGRADED', down: 'OFFLINE' };
-const clock = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-const hhmm = (v: string) => new Date(v).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const WORD: Record<Status, string> = { ok: 'Operational', degraded: 'Degraded', down: 'Down' };
+const MUTED = 'text-[#8b8a96]';
+const time = (d: Date, seconds = true) =>
+  d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}) });
 
 // ---------------------------------------------------------------------------
-// Reactor core: every service is one arc of light around the core.
+// Building blocks
 // ---------------------------------------------------------------------------
 
-function polar(cx: number, cy: number, r: number, deg: number) {
-  const a = ((deg - 90) * Math.PI) / 180;
-  return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+function CardHead({ icon, title, to, link, right }: { icon: ReactNode; title: ReactNode; to?: string; link?: string; right?: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <div className={`flex items-center gap-2 text-[14px] ${MUTED} [&>svg]:w-4 [&>svg]:h-4`}>
+        {icon}
+        <span className="text-white/90 font-medium">{title}</span>
+      </div>
+      {right}
+      {to && (
+        <Link to={to} className="text-[12.5px] text-violet-300 hover:text-white inline-flex items-center gap-0.5 transition-colors">
+          {link} <ChevronRight className="w-3.5 h-3.5" />
+        </Link>
+      )}
+    </div>
+  );
 }
 
-function arc(cx: number, cy: number, r: number, start: number, end: number) {
-  const [x1, y1] = polar(cx, cy, r, start);
-  const [x2, y2] = polar(cx, cy, r, end);
-  return `M ${x1} ${y1} A ${r} ${r} 0 ${end - start > 180 ? 1 : 0} 1 ${x2} ${y2}`;
+function Stat({ icon, label, value, note, alert, to }: { icon: ReactNode; label: string; value: ReactNode; note: string; alert?: boolean; to: string }) {
+  return (
+    <Link to={to} className="hud-panel block px-5 py-4 hover:border-white/15 transition-colors">
+      <div className={`flex items-center gap-2 text-[13px] ${MUTED} [&>svg]:w-4 [&>svg]:h-4`}>{icon}{label}</div>
+      <div className="mt-3 flex items-baseline gap-2.5">
+        <span className={`hud-display text-[30px] leading-none font-semibold tabular-nums ${alert ? 'text-[#ff9a52]' : 'text-white'}`}>{value}</span>
+        {alert && <span className="px-1.5 py-0.5 rounded-md text-[11px] font-medium bg-[#ff7a1a]/15 text-[#ff9a52]">Needs you</span>}
+      </div>
+      <div className="mt-1.5 text-[12px] text-[#6f6e7a]">{note}</div>
+    </Link>
+  );
 }
 
-function Reactor({ checks, level }: { checks: Check[]; level: Status }) {
-  const [hover, setHover] = useState<Check | null>(null);
-  const healthy = checks.filter((c) => c.status === 'ok').length;
-  const integrity = checks.length ? Math.round((healthy / checks.length) * 100) : 0;
-  const coreColor = COLOR[level];
-  const n = Math.max(checks.length, 1);
-  const gap = checks.length > 1 ? 3 : 0;
-  const ticks = Array.from({ length: 72 });
+// Health ring: one smooth ring, violet for the share of services that are up,
+// orange / red for the share with problems. Counts sit in a legend beneath.
+function ServiceDonut({ checks }: { checks: Check[] }) {
+  const counts: Record<Status, number> = { ok: 0, degraded: 0, down: 0 };
+  checks.forEach((c) => { counts[c.status] += 1; });
+  const n = checks.length;
+  const r = 78;
+  const C = 2 * Math.PI * r;
+  const parts = (['ok', 'degraded', 'down'] as Status[]).filter((s) => counts[s] > 0);
+  const gap = parts.length > 1 ? 6 : 0;
+  let offset = 0;
+  const pct = n ? Math.round((counts.ok / n) * 100) : 0;
 
   return (
-    <div className="relative w-full max-w-[420px] aspect-square mx-auto">
-      {/* Radar sweep behind the rings */}
-      <div
-        className="absolute inset-[13%] rounded-full hud-sweep opacity-60"
-        style={{ background: `conic-gradient(from 0deg, transparent 0deg, ${coreColor}00 280deg, ${coreColor}55 355deg, transparent 360deg)` }}
-        aria-hidden
-      />
-      <svg viewBox="0 0 400 400" className="relative w-full h-full overflow-visible" role="img" aria-label={`${healthy} of ${checks.length} services healthy`}>
-        <defs>
-          <filter id="hud-glow" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="4" result="b" />
-            <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
-          </filter>
-          <radialGradient id="hud-core" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor={coreColor} stopOpacity="0.35" />
-            <stop offset="60%" stopColor="#7c3aed" stopOpacity="0.12" />
-            <stop offset="100%" stopColor="#07061a" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-
-        {/* Outer scale, turning slowly */}
-        <g className="hud-spin-rev">
-          {ticks.map((_, i) => {
-            const [x1, y1] = polar(200, 200, 192, i * 5);
-            const [x2, y2] = polar(200, 200, i % 6 === 0 ? 180 : 186, i * 5);
-            return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#a78bfa" strokeOpacity={i % 6 === 0 ? 0.7 : 0.25} strokeWidth={i % 6 === 0 ? 2 : 1} />;
+    <div className="flex flex-col items-center flex-shrink-0">
+      <div className="relative w-[184px] h-[184px]">
+        <svg viewBox="0 0 184 184" className="w-full h-full -rotate-90" role="img" aria-label={`${counts.ok} of ${n} services up`}>
+          <circle cx="92" cy="92" r={r} fill="none" stroke="#23222b" strokeWidth="10" />
+          {n > 0 && parts.map((s) => {
+            const len = (counts[s] / n) * C;
+            const el = (
+              <circle
+                key={s}
+                cx="92" cy="92" r={r} fill="none"
+                stroke={s === 'ok' ? '#7c3aed' : COLOR[s]}
+                strokeWidth="10"
+                strokeDasharray={`${Math.max(0, len - gap)} ${C}`}
+                strokeDashoffset={-offset}
+                className="transition-all duration-500"
+              />
+            );
+            offset += len;
+            return el;
           })}
-        </g>
-
-        {/* Service ring */}
-        <circle cx="200" cy="200" r="156" fill="none" stroke="#a78bfa" strokeOpacity="0.08" strokeWidth="18" />
-        {checks.map((c, i) => {
-          const start = (360 / n) * i + gap / 2;
-          const end = (360 / n) * (i + 1) - gap / 2;
-          const active = hover?.check_key === c.check_key;
-          return (
-            <path
-              key={c.check_key}
-              d={arc(200, 200, 156, start, end)}
-              fill="none"
-              stroke={COLOR[c.status]}
-              strokeWidth={active ? 22 : 16}
-              strokeOpacity={c.status === 'ok' ? (active ? 1 : 0.85) : 1}
-              filter="url(#hud-glow)"
-              className={`cursor-pointer transition-all duration-200 ${c.status !== 'ok' ? 'hud-pulse' : ''}`}
-              onMouseEnter={() => setHover(c)}
-              onMouseLeave={() => setHover(null)}
-            >
-              <title>{`${c.label}: ${WORD[c.status]}${c.latency_ms != null ? ` · ${c.latency_ms} ms` : ''}`}</title>
-            </path>
-          );
-        })}
-
-        {/* Inner rings */}
-        <circle cx="200" cy="200" r="128" fill="none" stroke="#a78bfa" strokeOpacity="0.35" strokeWidth="1" className="hud-flow" />
-        <g className="hud-spin">
-          <circle cx="200" cy="200" r="116" fill="none" stroke="#5eead4" strokeOpacity="0.35" strokeWidth="1.5" strokeDasharray="2 10" />
-          {[0, 120, 240].map((d) => {
-            const [x, y] = polar(200, 200, 116, d);
-            return <circle key={d} cx={x} cy={y} r="3" fill="#5eead4" filter="url(#hud-glow)" />;
-          })}
-        </g>
-        <circle cx="200" cy="200" r="104" fill="url(#hud-core)" />
-        <circle cx="200" cy="200" r="104" fill="none" stroke={coreColor} strokeOpacity="0.5" strokeWidth="1" />
-      </svg>
-
-      {/* Core readout */}
-      <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
-        {hover ? (
-          <>
-            <div className="hud-label !text-[10px]">Node</div>
-            <div className="mt-1 max-w-[9.5rem] text-[15px] font-semibold text-white leading-tight">{hover.label}</div>
-            <div className="hud-display mt-2 text-[15px] font-bold" style={{ color: COLOR[hover.status] }}>{WORD[hover.status]}</div>
-            <div className="hud-mono mt-1 text-[11px] text-violet-200/70">
-              {hover.latency_ms != null ? `${hover.latency_ms} ms` : '—'} · {hover.uptime_24h != null ? `${hover.uptime_24h.toFixed(1)}%` : '—'}
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="hud-label !text-[10px]">Integrity</div>
-            <div className="hud-display mt-1 text-[52px] leading-none font-extrabold text-white" style={{ textShadow: `0 0 28px ${coreColor}aa` }}>
-              {checks.length ? integrity : '--'}<span className="text-[22px] align-top ml-0.5 opacity-70">%</span>
-            </div>
-            <div className="hud-mono mt-2 text-[11px] tracking-[0.18em]" style={{ color: coreColor }}>
-              {checks.length ? `${healthy}/${checks.length} NODES ONLINE` : 'AWAITING TELEMETRY'}
-            </div>
-          </>
-        )}
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+          <div className="hud-display text-[34px] leading-none font-semibold text-white tabular-nums">{n ? `${pct}%` : '–'}</div>
+          <div className={`mt-1.5 text-[12.5px] ${MUTED}`}>{n ? `${counts.ok} of ${n} up` : 'waiting'}</div>
+        </div>
+      </div>
+      <div className="mt-3 flex items-center gap-3 text-[12px]">
+        {(['ok', 'degraded', 'down'] as Status[]).map((s) => (
+          <span key={s} className={`inline-flex items-center gap-1.5 ${counts[s] ? 'text-white/80' : 'text-[#6f6e7a]'}`}>
+            <span className="w-2 h-2 rounded-full" style={{ background: s === 'ok' ? '#7c3aed' : COLOR[s], opacity: counts[s] ? 1 : 0.35 }} />
+            {counts[s]} {s === 'ok' ? 'up' : s === 'degraded' ? 'slow' : 'down'}
+          </span>
+        ))}
       </div>
     </div>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Service node: status light, latency trace, uptime.
-// ---------------------------------------------------------------------------
+// Response-time wave. Healthy stretches are drawn as a smooth curve; any
+// check that failed or was slow, and the stretch either side of it, is drawn
+// as a sharp zig-zag in that state's colour, so trouble is visible at a glance.
+type Point = { s: Status; t: string; ms: number };
 
-function Trace({ history, status }: { history: Check['history']; status: Status }) {
-  const pts = history.slice(-40);
-  const values = pts.map((p) => p.ms ?? 0);
-  const max = Math.max(1, ...values);
-  const line = values.map((v, i) => `${(i / Math.max(1, values.length - 1)) * 100},${22 - (v / max) * 18}`).join(' ');
-  const color = status === 'ok' ? '#5eead4' : COLOR[status];
-  if (values.length < 2) return <div className="h-6 hud-mono text-[10px] text-violet-200/40 flex items-center">collecting…</div>;
+function smoothPath(p: Array<[number, number]>) {
+  // Catmull-Rom through the points, as cubic Béziers.
+  let d = '';
+  for (let i = 0; i < p.length - 1; i++) {
+    const p0 = p[i - 1] || p[i];
+    const p1 = p[i];
+    const p2 = p[i + 1];
+    const p3 = p[i + 2] || p2;
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += `${i === 0 ? `M ${p1[0]} ${p1[1]} ` : ''}C ${c1[0]} ${c1[1]} ${c2[0]} ${c2[1]} ${p2[0]} ${p2[1]} `;
+  }
+  return d;
+}
+
+function Wave({ points, hover, onHover }: { points: Point[]; hover: number | null; onHover: (i: number | null) => void }) {
+  const W = 100;
+  const H = 40;
+  const sorted = [...points.map((p) => p.ms)].sort((a, b) => a - b);
+  const median = sorted[Math.floor(sorted.length / 2)] || 0;
+  // A calm scale: the top is twice the usual time (at least 300 ms), so normal
+  // wobble stays gentle and only a real slowdown rises.
+  const max = Math.max(300, median * 2, ...sorted);
+  const bad = (i: number) => points[i] && points[i].s !== 'ok';
+  const rough = (i: number) => bad(i) || bad(i - 1) || bad(i + 1);
+  // Healthy points are lightly averaged with their neighbours for a smooth
+  // wave; points near a failure keep their raw value, so the spike shows.
+  const xy: Array<[number, number]> = points.map((p, i) => {
+    const v = rough(i)
+      ? p.ms
+      : (((points[i - 1] || p).ms) + p.ms * 2 + ((points[i + 1] || p).ms)) / 4;
+    return [(i / (points.length - 1)) * W, H - 3 - (v / max) * (H - 8)];
+  });
+
+  // Split into runs: smooth runs and rough (zig-zag) runs.
+  const runs: Array<{ rough: boolean; from: number; to: number }> = [];
+  for (let i = 0; i < xy.length - 1; i++) {
+    const r = rough(i) && rough(i + 1);
+    const last = runs[runs.length - 1];
+    if (last && last.rough === r && last.to === i) last.to = i + 1;
+    else runs.push({ rough: r, from: i, to: i + 1 });
+  }
+  const worst: Status = points.some((p) => p.s === 'down') ? 'down' : 'degraded';
+  const area = `${smoothPath(xy)} L ${W} ${H} L 0 ${H} Z`;
+
   return (
-    <svg viewBox="0 0 100 24" preserveAspectRatio="none" className="w-full h-6 overflow-visible" aria-hidden>
-      <polyline points={`0,24 ${line} 100,24`} fill={color} fillOpacity="0.08" stroke="none" />
-      <polyline points={line} fill="none" stroke={color} strokeWidth="1.5" vectorEffect="non-scaling-stroke" style={{ filter: `drop-shadow(0 0 3px ${color})` }} />
-      {pts.map((p, i) => p.s !== 'ok' && (
-        <circle key={i} cx={(i / Math.max(1, pts.length - 1)) * 100} cy={22 - ((p.ms ?? 0) / max) * 18} r="1.6" fill={COLOR[p.s]} vectorEffect="non-scaling-stroke" />
-      ))}
-    </svg>
+    <div className="relative">
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        preserveAspectRatio="none"
+        className="w-full h-10 overflow-visible cursor-crosshair"
+        onMouseMove={(e) => {
+          const box = e.currentTarget.getBoundingClientRect();
+          const i = Math.round(((e.clientX - box.left) / box.width) * (points.length - 1));
+          onHover(Math.max(0, Math.min(points.length - 1, i)));
+        }}
+        onMouseLeave={() => onHover(null)}
+        aria-hidden
+      >
+        <defs>
+          <linearGradient id="wave-fill" x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" stopColor="#8b5cf6" stopOpacity="0.35" />
+            <stop offset="100%" stopColor="#8b5cf6" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path d={area} fill="url(#wave-fill)" />
+        {runs.map((r, k) => {
+          const seg = xy.slice(r.from, r.to + 1);
+          return r.rough ? (
+            <polyline key={k} points={seg.map((p) => p.join(',')).join(' ')} fill="none" stroke={COLOR[worst]} strokeWidth="1.6" strokeLinejoin="miter" vectorEffect="non-scaling-stroke" />
+          ) : (
+            <path key={k} d={smoothPath(seg)} fill="none" stroke="#8b5cf6" strokeWidth="1.6" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+          );
+        })}
+        {hover != null && xy[hover] && (
+          <line x1={xy[hover][0]} x2={xy[hover][0]} y1="0" y2={H} stroke="white" strokeOpacity="0.25" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+        )}
+      </svg>
+      {hover != null && xy[hover] && (
+        <span
+          className="pointer-events-none absolute w-2 h-2 -ml-1 -mt-1 rounded-full border-2 border-[#1b1a22]"
+          style={{ left: `${xy[hover][0]}%`, top: `${(xy[hover][1] / H) * 100}%`, background: points[hover].s === 'ok' ? '#a78bfa' : COLOR[points[hover].s] }}
+        />
+      )}
+    </div>
   );
 }
 
-function Node({ check }: { check: Check }) {
-  const c = COLOR[check.status];
+function ServiceTile({ check }: { check: Check }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const bad = check.status !== 'ok';
+  // The last 40 checks (one every 5 minutes) that measured a response time.
+  const points = check.history.slice(-40).filter((p): p is Point => p.ms != null);
+  const timed = points.length >= 2;
+  const avg = timed ? Math.round(points.reduce((sum, p) => sum + p.ms, 0) / points.length) : null;
+  const at = hover != null ? points[hover] : null;
+
   return (
     <Link
       to="/admin/health"
-      className={`group relative block rounded-xl border bg-[#0d0b25]/70 px-3.5 pt-3 pb-2.5 transition-all hover:-translate-y-0.5 ${check.status === 'ok'
-        ? 'border-violet-400/15 hover:border-violet-400/45 hover:shadow-[0_0_28px_-10px_rgba(139,92,246,0.9)]'
-        : check.status === 'degraded'
-          ? 'border-[#ff7a1a]/60 shadow-[0_0_26px_-10px_rgba(255,122,26,0.9)]'
-          : 'border-rose-500/60 shadow-[0_0_26px_-8px_rgba(244,63,94,0.9)]'}`}
       title={check.message || ''}
+      className={`block rounded-xl bg-[#1b1a22] px-4 pt-3.5 pb-3 border transition-colors ${bad ? (check.status === 'down' ? 'border-rose-500/50' : 'border-[#ff7a1a]/45') : 'border-transparent hover:border-white/10'}`}
     >
-      <div className="flex items-center gap-2">
-        <span className="relative inline-flex w-2 h-2 flex-shrink-0">
-          <span className="absolute inset-0 rounded-full animate-ping opacity-50" style={{ background: c }} />
-          <span className="relative inline-flex w-2 h-2 rounded-full" style={{ background: c, boxShadow: `0 0 8px ${c}` }} />
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[13.5px] font-medium text-white truncate">{check.label}</span>
+        <span className="px-1.5 py-0.5 rounded-md text-[11px] font-medium flex-shrink-0" style={{ color: COLOR[check.status], background: `${COLOR[check.status]}1f` }}>
+          {WORD[check.status]}
         </span>
-        <span className="text-[13px] font-medium text-white/90 truncate flex-1">{check.label}</span>
-        <span className="hud-mono text-[10px] font-semibold tracking-[0.12em]" style={{ color: c }}>{WORD[check.status]}</span>
       </div>
-      <div className="mt-2"><Trace history={check.history} status={check.status} /></div>
-      <div className="mt-1 flex items-center justify-between hud-mono text-[10.5px] text-violet-200/55">
-        <span>{check.latency_ms != null ? `${check.latency_ms} ms` : '— ms'}</span>
-        <span>UP {check.uptime_24h != null ? `${check.uptime_24h.toFixed(1)}%` : '—'}</span>
+
+      <div className="mt-2.5">
+        {!check.history.length ? (
+          <div className="h-10 text-[11.5px] text-[#6f6e7a] flex items-center">Collecting data…</div>
+        ) : !timed ? (
+          <div className="h-10 text-[11.5px] text-[#6f6e7a] flex items-center">Pass / fail check · not timed</div>
+        ) : (
+          <Wave points={points} hover={hover} onHover={setHover} />
+        )}
+      </div>
+
+      <div className={`mt-2 flex items-center justify-between gap-2 text-[12px] ${MUTED} tabular-nums`}>
+        {!timed ? (
+          <>
+            <span>{check.status === 'ok' ? 'Last check passed' : 'Last check failed'}</span>
+            <span><span className="text-white/90">{check.uptime_24h != null ? `${check.uptime_24h.toFixed(1)}%` : '—'}</span> uptime</span>
+          </>
+        ) : at ? (
+          <>
+            <span>{time(new Date(at.t), false)}{at.s !== 'ok' && <span style={{ color: COLOR[at.s] }}> · {WORD[at.s].toLowerCase()}</span>}</span>
+            <span><span className="text-white">{at.ms}</span> ms</span>
+          </>
+        ) : (
+          <>
+            <span><span className="text-white/90">{check.latency_ms ?? points[points.length - 1].ms}</span> ms now</span>
+            <span>avg <span className="text-white/90">{avg}</span> ms</span>
+          </>
+        )}
       </div>
     </Link>
   );
@@ -257,210 +324,256 @@ export function AdminOverview() {
     return [...(health.data?.checks || [])].sort((a, b) => order[a.status] - order[b.status]);
   }, [health.data]);
   const down = checks.filter((c) => c.status === 'down');
-  const healthy = checks.filter((c) => c.status === 'ok').length;
 
-  const title = level === 'down' ? 'System fault' : level === 'degraded' ? 'Attention required' : 'All systems nominal';
+  const title = level === 'down' ? 'Service outage' : level === 'degraded' ? 'Needs your attention' : 'All systems operational';
   const sentence = !pulse.loaded && !health.data
-    ? 'Establishing link with the platform…'
+    ? 'Checking the platform…'
     : down.length
-      ? `${down.map((c) => c.label).slice(0, 2).join(' and ')}${down.length > 2 ? ` and ${down.length - 2} more` : ''} ${down.length === 1 ? 'is' : 'are'} offline. Users are affected.`
+      ? `${down.map((c) => c.label).slice(0, 2).join(' and ')}${down.length > 2 ? ` and ${down.length - 2} more` : ''} ${down.length === 1 ? 'is' : 'are'} down. Users are affected.`
       : pulse.incidents.length
-        ? `${pulse.incidents.length === 1 ? 'One system is' : `${pulse.incidents.length} systems are`} struggling. Check the nodes below.`
+        ? `${pulse.incidents.length === 1 ? 'One service is' : `${pulse.incidents.length} services are`} running slowly or failing checks.`
         : pulse.errorsLastHour
           ? `Users hit ${pulse.errorsLastHour} error${pulse.errorsLastHour === 1 ? '' : 's'} in the last hour.`
-          : 'Everything is running. No one needs you right now.';
-  const titleClass = level === 'down' ? 'text-rose-300 hud-glow-down' : level === 'degraded' ? 'text-[#ffb27a] hud-glow-warn' : 'text-white hud-glow';
+          : 'Everything is running normally. Nobody needs help right now.';
 
   const o = overview.data;
-  const days = o?.daily || [];
+  const days = (o?.daily || []).slice(-14);
   const peak = Math.max(1, ...days.map((d) => Number(d.invoices) || 0));
-  const latest = errors.data || [];
+  const latest = (errors.data || []).slice(0, 6);
 
   return (
-    <div className="space-y-5">
-      {/* Telemetry strip */}
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-1 hud-mono text-[11px] tracking-[0.14em] text-violet-200/60 uppercase">
-        <span className="text-violet-300">// Command deck</span>
-        <span>{now.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })}</span>
-        <span className="text-white/90 tabular-nums">{clock(now)} IST</span>
-        <span>Link <span className={health.failed ? 'text-rose-400' : 'text-emerald-400'}>{health.failed ? 'lost' : 'stable'}</span></span>
-        <span>Scan {health.data?.last_run_at ? timeAgo(health.data.last_run_at) : '—'}</span>
-        <span>Nodes {checks.length ? `${healthy}/${checks.length}` : '—'}</span>
+    <div className="space-y-4 max-w-[1280px]">
+      {/* Title */}
+      <div className="flex flex-wrap items-end justify-between gap-3 pb-1">
+        <div>
+          <h1 className="hud-display text-[26px] font-semibold text-white">Command centre</h1>
+          <p className={`mt-1 text-[14px] ${MUTED}`}>Live status of GSTInvoice Pro and the people using it.</p>
+        </div>
+        <div className={`inline-flex items-center gap-2 h-9 px-3.5 rounded-xl bg-[#141319] border border-white/[0.06] text-[13px] ${MUTED}`}>
+          <span className="relative inline-flex w-1.5 h-1.5">
+            <span className="absolute inset-0 rounded-full hud-breathe" style={{ background: health.failed ? COLOR.down : COLOR.ok }} />
+            <span className="relative inline-flex w-1.5 h-1.5 rounded-full" style={{ background: health.failed ? COLOR.down : COLOR.ok }} />
+          </span>
+          {health.failed ? 'Connection lost' : 'Live'}
+          <span className="text-white/15">|</span>
+          <span className="tabular-nums text-white/85">{time(now)}</span> IST
+        </div>
       </div>
 
-      {/* Bridge: status + command on the left, reactor on the right */}
-      <section className={`hud-panel ${level === 'down' ? 'is-down' : level === 'degraded' ? 'is-alert' : ''} overflow-hidden`}>
-        <div className="grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-6 p-5 sm:p-7 items-center">
-          <div className="min-w-0">
-            <div className="hud-label">// System status</div>
-            <h1 className={`hud-display mt-3 text-[30px] sm:text-[42px] leading-[1.05] font-extrabold uppercase ${titleClass}`}>{title}</h1>
-            <p className="mt-3 text-[15.5px] text-violet-100/75 max-w-[36rem]">{sentence}</p>
-
-            {/* Command prompt */}
-            <button
-              onClick={openFinder}
-              className="group mt-7 w-full max-w-[36rem] flex items-center gap-3 px-4 h-[60px] rounded-xl border border-violet-400/40 bg-[#05041a]/80 text-left shadow-[0_0_0_1px_rgba(139,92,246,0.15)_inset,0_0_40px_-12px_rgba(139,92,246,0.9)] hover:border-violet-300/70 hover:shadow-[0_0_0_1px_rgba(167,139,250,0.3)_inset,0_0_50px_-10px_rgba(139,92,246,1)] transition-all"
-            >
-              <span className="hud-mono text-[#ff7a1a] text-[18px] font-semibold">&gt;</span>
-              <span className="flex-1 min-w-0">
-                <span className="hud-mono block text-[15px] text-white tracking-wide">
-                  who needs help?<span className="hud-caret inline-block w-[9px] h-[17px] ml-1 -mb-[3px] bg-violet-300" />
-                </span>
-                <span className="block text-[12px] text-violet-200/50 truncate">name · company · phone · email · GSTIN</span>
-              </span>
-              <kbd className="hud-mono hidden sm:inline text-[10.5px] text-violet-200/70 border border-violet-400/30 rounded px-1.5 py-0.5">CTRL K</kbd>
-            </button>
-
-            <div className="mt-4 flex flex-wrap gap-2">
-              {[
-                { to: '/admin/communication', icon: Megaphone, label: 'Broadcast to users' },
-                { to: '/admin/features', icon: ToggleRight, label: 'Kill a module' },
-                { to: '/admin/bulk', icon: Layers, label: 'Change for everyone' },
-              ].map((a) => (
-                <Link
-                  key={a.to}
-                  to={a.to}
-                  className="inline-flex items-center gap-2 h-9 px-3.5 rounded-lg border border-violet-400/25 bg-violet-500/[0.07] text-[13px] text-violet-100 hover:border-violet-300/60 hover:bg-violet-500/15 hover:shadow-[0_0_20px_-6px_rgba(139,92,246,0.9)] transition-all"
-                >
-                  <a.icon className="w-4 h-4 text-violet-300" /> {a.label}
-                </Link>
-              ))}
-            </div>
-
-            {/* Readouts */}
-            <div className="mt-7 grid grid-cols-3 max-w-[36rem] border-t border-violet-400/15 pt-4">
-              {[
-                { label: 'Errors / hr', value: pulse.errorsLastHour, alert: pulse.errorsLastHour > 0 },
-                { label: 'Users hit · 24h', value: pulse.usersAffected24h, alert: false },
-                { label: 'Incidents', value: pulse.incidents.length, alert: pulse.incidents.length > 0 },
-              ].map((r) => (
-                <div key={r.label} className="min-w-0">
-                  <div className={`hud-display text-[26px] font-bold tabular-nums ${r.alert ? 'text-[#ffb27a] hud-glow-warn' : 'text-white hud-glow'}`}>{num(r.value)}</div>
-                  <div className="hud-label !text-[10px] mt-1">{r.label}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <Reactor checks={checks} level={level} />
-        </div>
-      </section>
-
-      {/* Attention: only when something needs the admin */}
+      {/* Needs you: only when something does */}
       {(pulse.incidents.length > 0 || pulse.errorsLastHour > 0) && (
-        <section className="hud-panel is-alert p-5">
-          <div className="hud-label !text-[#ffb27a] hud-pulse">// Attention required</div>
-          <div className="mt-3 divide-y divide-[#ff7a1a]/20">
-            {pulse.incidents.map((i) => (
-              <Link key={i.title} to="/admin/health" className="flex items-center gap-4 py-3 group">
-                <span className="w-2 h-2 rounded-full bg-[#ff7a1a] shadow-[0_0_10px_#ff7a1a]" />
-                <span className="flex-1 min-w-0">
-                  <span className="block text-[15px] font-semibold text-white">{i.title}</span>
-                  <span className="block text-[13px] text-violet-100/60">{i.severity === 'down' ? 'Offline' : 'Degraded'} for {timeAgo(i.started_at).replace(' ago', '')}. You were emailed when it started.</span>
-                </span>
-                <span className="hud-mono text-[11px] tracking-[0.12em] text-[#ffb27a] inline-flex items-center gap-1">INSPECT <ArrowUpRight className="w-3.5 h-3.5" /></span>
-              </Link>
-            ))}
-            {pulse.errorsLastHour > 0 && (
-              <Link to="/admin/errors" className="flex items-center gap-4 py-3 group">
-                <span className="w-2 h-2 rounded-full bg-[#ff7a1a] shadow-[0_0_10px_#ff7a1a]" />
-                <span className="flex-1 min-w-0">
-                  <span className="block text-[15px] font-semibold text-white">{num(pulse.errorsLastHour)} error{pulse.errorsLastHour === 1 ? '' : 's'} in the last hour</span>
-                  <span className="block text-[13px] text-violet-100/60">{pulse.crashes24h ? `${num(pulse.crashes24h)} crashes today: bugs in the app.` : 'See who was affected and why.'}</span>
-                </span>
-                <span className="hud-mono text-[11px] tracking-[0.12em] text-[#ffb27a] inline-flex items-center gap-1">INSPECT <ArrowUpRight className="w-3.5 h-3.5" /></span>
-              </Link>
-            )}
-          </div>
+        <section className="rounded-2xl bg-[#ff7a1a]/[0.08] border border-[#ff7a1a]/30 px-5 py-1.5 divide-y divide-[#ff7a1a]/15">
+          {pulse.incidents.map((i) => (
+            <Link key={i.title} to="/admin/health" className="flex items-center gap-3 py-3 group">
+              <AlertTriangle className="w-4 h-4 flex-shrink-0" style={{ color: COLOR[i.severity] }} />
+              <span className="flex-1 min-w-0 text-[14px]">
+                <span className="font-medium text-white">{i.title}</span>
+                <span className="text-[#c9b8ab]"> · {i.severity === 'down' ? 'down' : 'degraded'} for {timeAgo(i.started_at).replace(' ago', '')}</span>
+              </span>
+              <span className="text-[13px] text-[#ff9a52] inline-flex items-center gap-1 group-hover:text-white">Open <ArrowUpRight className="w-3.5 h-3.5" /></span>
+            </Link>
+          ))}
+          {pulse.errorsLastHour > 0 && (
+            <Link to="/admin/errors" className="flex items-center gap-3 py-3 group">
+              <AlertTriangle className="w-4 h-4 flex-shrink-0 text-[#ff7a1a]" />
+              <span className="flex-1 min-w-0 text-[14px]">
+                <span className="font-medium text-white">{num(pulse.errorsLastHour)} error{pulse.errorsLastHour === 1 ? '' : 's'} in the last hour</span>
+                <span className="text-[#c9b8ab]"> · {pulse.crashes24h ? `${num(pulse.crashes24h)} crashes today` : 'see who was affected'}</span>
+              </span>
+              <span className="text-[13px] text-[#ff9a52] inline-flex items-center gap-1 group-hover:text-white">Open <ArrowUpRight className="w-3.5 h-3.5" /></span>
+            </Link>
+          )}
         </section>
       )}
 
-      {/* Service nodes */}
-      <section className="hud-panel p-5">
-        <div className="flex items-baseline justify-between gap-3 mb-4">
-          <div className="hud-label">// Service nodes · live latency</div>
-          <Link to="/admin/health" className="hud-mono text-[11px] tracking-[0.12em] text-violet-300 hover:text-white inline-flex items-center gap-1">FULL DIAGNOSTICS <ArrowUpRight className="w-3.5 h-3.5" /></Link>
-        </div>
-        {health.failed && !checks.length ? (
-          <p className="hud-mono text-[13px] text-rose-300">&gt; health monitor not responding. open full diagnostics.</p>
-        ) : !checks.length ? (
-          <p className="hud-mono text-[13px] text-violet-200/60">&gt; awaiting first scan<span className="hud-caret">_</span></p>
-        ) : (
-          <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(210px,1fr))]">
-            {checks.map((c) => <Node key={c.check_key} check={c} />)}
-          </div>
-        )}
-      </section>
+      {/* Key figures */}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+        <Stat icon={<AlertTriangle />} label="Errors" value={num(pulse.errorsLastHour)} note="in the last hour" alert={pulse.errorsLastHour > 0} to="/admin/errors" />
+        <Stat icon={<Users />} label="Users affected" value={num(pulse.usersAffected24h)} note="hit an error today" to="/admin/errors" />
+        <Stat icon={<Activity />} label="Open incidents" value={num(pulse.incidents.length)} note="from the health monitor" alert={pulse.incidents.length > 0} to="/admin/health" />
+        <Stat icon={<LogIn />} label="Signed in" value={o ? num(o.active_logins_7d) : '–'} note={o ? `of ${num(o.companies)} companies, this week` : 'this week'} to="/admin/users" />
+      </div>
 
-      {/* Incident log + telemetry */}
-      <div className="grid lg:grid-cols-2 gap-5">
-        <section className="hud-panel p-5 min-w-0">
-          <div className="flex items-baseline justify-between gap-3 mb-3">
-            <div className="hud-label">// Incident log</div>
-            <Link to="/admin/errors" className="hud-mono text-[11px] tracking-[0.12em] text-violet-300 hover:text-white inline-flex items-center gap-1">ALL ERRORS <ArrowUpRight className="w-3.5 h-3.5" /></Link>
-          </div>
-          <div className="rounded-lg bg-[#04030f]/80 border border-violet-400/10 p-3 hud-mono text-[12.5px] min-h-[220px]">
-            {!errors.data && <div className="text-violet-200/50">&gt; reading log<span className="hud-caret">_</span></div>}
-            {errors.data && !latest.length && (
-              <div className="text-emerald-300/90">&gt; no anomalies detected. standing by<span className="hud-caret">_</span></div>
-            )}
-            {latest.map((e) => {
-              const story = explainError({ kind: e.kind, request: e.message, http_status: null, message: e.message });
-              const tag = e.kind === 'crash' ? { t: 'CRIT', c: 'text-rose-400' } : e.kind === 'network' ? { t: 'LINK', c: 'text-cyan-300' } : { t: 'WARN', c: 'text-[#ffb27a]' };
-              return (
-                <Link key={e.id} to={`/admin/errors?issue=${e.fingerprint}`} className="block py-1.5 px-1.5 -mx-1.5 rounded hover:bg-violet-500/10 transition-colors">
-                  <span className="text-violet-300/60">[{hhmm(e.created_at)}]</span>{' '}
-                  <span className={`font-semibold ${tag.c}`}>{tag.t}</span>{' '}
-                  <span className="text-white/90" style={{ fontFamily: 'Inter, sans-serif' }}>{story.title}</span>
-                  <span className="block pl-[5.6rem] text-violet-200/45 truncate">↳ {e.company_name || e.user_email || 'signed-out visitor'} · {pageName(e.page)}</span>
-                </Link>
-              );
-            })}
-          </div>
-        </section>
+      {/* Status + invoices */}
+      <div className="grid lg:grid-cols-3 gap-4">
+        <section className={`hud-panel ${level === 'down' ? 'is-down' : level === 'degraded' ? 'is-alert' : ''} lg:col-span-2 p-5`}>
+          <CardHead
+            icon={<ServerCog />}
+            title="System status"
+            right={<span className={`text-[12.5px] ${MUTED}`}>Last check {health.data?.last_run_at ? timeAgo(health.data.last_run_at) : '—'}</span>}
+          />
+          <div className="mt-4 flex flex-col sm:flex-row sm:items-center gap-6">
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2.5">
+                <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: COLOR[level] }} />
+                <h2 className={`hud-display text-[24px] sm:text-[28px] leading-tight font-semibold ${level === 'down' ? 'text-rose-300' : level === 'degraded' ? 'text-[#ff9a52]' : 'text-white'}`}>{title}</h2>
+              </div>
+              <p className={`mt-1.5 text-[14px] ${MUTED}`}>{sentence}</p>
 
-        <section className="hud-panel p-5 min-w-0">
-          <div className="flex items-baseline justify-between gap-3 mb-4">
-            <div className="hud-label">// Telemetry · 7 days</div>
-            <Link to="/admin/users" className="hud-mono text-[11px] tracking-[0.12em] text-violet-300 hover:text-white inline-flex items-center gap-1">
-              {o ? `${num(o.companies)} COMPANIES` : 'USERS'} <ArrowUpRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-          <div className="grid grid-cols-2 gap-x-6 gap-y-5">
-            {[
-              { label: 'Signed in', value: o ? num(o.active_logins_7d) : '--' },
-              { label: 'Invoices created', value: o ? num(o.invoices_7d) : '--' },
-              { label: 'New companies', value: o ? num(o.signups_7d) : '--' },
-              { label: 'Billed this month', value: o ? inr(o.billed_this_month) : '--' },
-            ].map((f) => (
-              <div key={f.label} className="min-w-0">
-                <div className="hud-display text-[28px] leading-none font-bold text-white hud-glow tabular-nums truncate">{f.value}</div>
-                <div className="mt-2 h-px bg-gradient-to-r from-violet-400/60 to-transparent" />
-                <div className="hud-label !text-[10px] mt-1.5">{f.label}</div>
-              </div>
-            ))}
-          </div>
-          {days.length > 0 && (
-            <div className="mt-6">
-              <div className="flex items-baseline justify-between hud-mono text-[10.5px] tracking-[0.12em] text-violet-200/55 uppercase mb-2">
-                <span>Invoices / day · 30d</span><span>Peak {num(peak)}</span>
-              </div>
-              <div className="flex items-end gap-[3px] h-24" role="img" aria-label="Invoices created per day over the last 30 days">
-                {days.map((d, i) => (
-                  <span
-                    key={d.day}
-                    className="flex-1 rounded-t-[2px] min-h-[2px] transition-all hover:brightness-150"
-                    style={{
-                      height: `${(Number(d.invoices) / peak) * 100}%`,
-                      background: i === days.length - 1 ? 'linear-gradient(to top, #c2410c, #ff7a1a)' : 'linear-gradient(to top, #6d28d9, #a78bfa)',
-                      boxShadow: i === days.length - 1 ? '0 0 12px rgba(255,122,26,0.8)' : '0 0 10px rgba(139,92,246,0.45)',
-                    }}
-                    title={`${new Date(d.day).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}: ${d.invoices} invoices, ${d.signups} signups`}
-                  />
+              <button
+                onClick={openFinder}
+                className="mt-6 w-full flex items-center gap-3 px-4 h-11 rounded-xl bg-[#1b1a22] border border-white/[0.06] text-left hover:border-violet-500/60 focus-visible:outline-none focus-visible:border-violet-500 transition-colors"
+              >
+                <Search className="w-4 h-4 text-[#6f6e7a] flex-shrink-0" />
+                <span className="flex-1 min-w-0 truncate text-[14px] text-[#6f6e7a]">Who needs help? Name, company, phone, email or GSTIN</span>
+                <kbd className="hidden sm:inline text-[11px] text-[#8b8a96] bg-[#23222b] rounded-md px-1.5 py-0.5">Ctrl K</kbd>
+              </button>
+
+              <div className="mt-3 flex flex-wrap gap-2">
+                {[
+                  { to: '/admin/communication', icon: Megaphone, label: 'Message users' },
+                  { to: '/admin/features', icon: ToggleRight, label: 'Switch a feature off' },
+                  { to: '/admin/bulk', icon: Layers, label: 'Change for everyone' },
+                ].map((a) => (
+                  <Link key={a.to} to={a.to} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#1b1a22] text-[12.5px] text-[#a3a2ad] hover:text-white hover:bg-[#23222b] transition-colors">
+                    <a.icon className="w-3.5 h-3.5" /> {a.label}
+                  </Link>
                 ))}
               </div>
             </div>
+            <div className="hidden sm:flex justify-center"><ServiceDonut checks={checks} /></div>
+          </div>
+        </section>
+
+        <section className="hud-panel p-5 flex flex-col">
+          <CardHead icon={<FileText />} title="Invoices" />
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="hud-display text-[28px] leading-none font-semibold text-white tabular-nums">{o ? num(o.invoices_7d) : '–'}</span>
+            <span className={`text-[12.5px] ${MUTED}`}>created this week</span>
+          </div>
+          {days.length > 0 ? (
+            <div className="mt-auto pt-5">
+              <div className={`flex items-baseline justify-between gap-2 text-[12px] ${MUTED} mb-3`}>
+                <span>Invoices created each day</span>
+                <span className="whitespace-nowrap">
+                  {new Date(days[0].day).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} – {new Date(days[days.length - 1].day).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                </span>
+              </div>
+              {/* One grid column per day: the bar, its count and its date share
+                  the column, so they always line up. */}
+              <div
+                className="grid gap-1"
+                style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}
+                role="img"
+                aria-label="Invoices created per day"
+              >
+                {days.map((d, i) => {
+                  const today = i === days.length - 1;
+                  const count = Number(d.invoices) || 0;
+                  const date = new Date(d.day);
+                  return (
+                    <div
+                      key={d.day}
+                      className="min-w-0 flex flex-col items-center"
+                      title={`${today ? 'Today, ' : ''}${date.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}: ${count} invoice${count === 1 ? '' : 's'}`}
+                    >
+                      <div className="w-full h-32 flex flex-col justify-end items-center">
+                        {count > 0 && (
+                          <span className={`mb-1 text-[10.5px] leading-none tabular-nums ${today ? 'text-violet-300' : 'text-white/70'}`}>{count}</span>
+                        )}
+                        {count > 0 ? (
+                          <span
+                            className={`w-full max-w-[18px] rounded-[5px] ${today ? 'bg-[#7c3aed]' : 'bg-[#3a3946]'}`}
+                            style={{ height: `calc((100% - 16px) * ${count / peak})`, minHeight: 4 }}
+                          />
+                        ) : (
+                          <span className={`w-1 h-1 rounded-full ${today ? 'bg-violet-400' : 'bg-white/20'}`} />
+                        )}
+                      </div>
+                      <span className={`mt-2 text-[10.5px] leading-none tabular-nums ${today ? 'text-violet-300 font-semibold' : 'text-[#6f6e7a]'}`}>
+                        {date.getDate()}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="mt-3 flex items-center gap-1.5 text-[11px] text-[#6f6e7a]">
+                <span className="w-2 h-2 rounded-sm bg-[#7c3aed]" /> Today
+              </div>
+            </div>
+          ) : (
+            <p className={`mt-4 text-[13px] ${MUTED}`}>Loading…</p>
           )}
+        </section>
+      </div>
+
+      {/* Services */}
+      <section className="hud-panel p-5">
+        <CardHead icon={<Activity />} title="Services" to="/admin/health" link="System health" />
+        <div className="mt-4">
+          {health.failed && !checks.length ? (
+            <p className="text-[13.5px] text-rose-300">The health monitor isn't answering. Open System health for details.</p>
+          ) : !checks.length ? (
+            <p className={`text-[13.5px] ${MUTED}`}>Waiting for the first check…</p>
+          ) : (
+            <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(210px,1fr))]">
+              {checks.map((c) => <ServiceTile key={c.check_key} check={c} />)}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Errors + business */}
+      <div className="grid lg:grid-cols-3 gap-4">
+        <section className="hud-panel lg:col-span-2 p-5 min-w-0">
+          <CardHead icon={<AlertTriangle />} title="Recent errors" to="/admin/errors" link="See all" />
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-[13px]">
+              <thead>
+                <tr className="hud-label border-b border-white/[0.06]">
+                  <th className="text-left font-medium py-2.5 pr-3 w-16">Time</th>
+                  <th className="text-left font-medium py-2.5 pr-3">What happened</th>
+                  <th className="text-left font-medium py-2.5 pr-3">Who</th>
+                  <th className="text-left font-medium py-2.5">Page</th>
+                </tr>
+              </thead>
+              <tbody>
+                {!errors.data && (
+                  <tr><td colSpan={4} className={`py-6 text-center ${MUTED}`}>Loading…</td></tr>
+                )}
+                {errors.data && !latest.length && (
+                  <tr><td colSpan={4} className={`py-6 text-center ${MUTED}`}>No errors recently.</td></tr>
+                )}
+                {latest.map((e) => {
+                  const story = explainError({ kind: e.kind, request: e.message, http_status: null, message: e.message });
+                  const tone = e.kind === 'crash' ? COLOR.down : e.kind === 'network' ? '#38bdf8' : COLOR.degraded;
+                  return (
+                    <tr key={e.id} className="border-b border-white/[0.04] last:border-0 hover:bg-white/[0.02]">
+                      <td className={`py-3 pr-3 tabular-nums ${MUTED}`}>{time(new Date(e.created_at), false)}</td>
+                      <td className="py-3 pr-3 max-w-0 w-1/2">
+                        <Link to={`/admin/errors?issue=${e.fingerprint}`} className="flex items-center gap-2 text-white hover:text-violet-300">
+                          <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: tone }} />
+                          <span className="truncate">{story.title}</span>
+                        </Link>
+                      </td>
+                      <td className={`py-3 pr-3 truncate max-w-[12rem] ${MUTED}`}>{e.company_name || e.user_email || 'Signed-out visitor'}</td>
+                      <td className={`py-3 truncate max-w-[10rem] ${MUTED}`}>{pageName(e.page)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="hud-panel p-5">
+          <CardHead icon={<Wallet />} title="Business" to="/admin/users" link="Users" />
+          <div className="mt-4">
+            <div className={`text-[13px] ${MUTED}`}>Billed this month</div>
+            <div className="hud-display mt-1 text-[28px] leading-none font-semibold text-white tabular-nums">{o ? inr(o.billed_this_month) : '–'}</div>
+          </div>
+          <div className="mt-5 divide-y divide-white/[0.06] border-t border-white/[0.06]">
+            {[
+              { label: 'Companies', value: o ? num(o.companies) : '–' },
+              { label: 'New this week', value: o ? num(o.signups_7d) : '–' },
+              { label: 'Signed in this week', value: o ? num(o.active_logins_7d) : '–' },
+            ].map((r) => (
+              <div key={r.label} className="flex items-center justify-between py-3 text-[13.5px]">
+                <span className={MUTED}>{r.label}</span>
+                <span className="text-white font-medium tabular-nums">{r.value}</span>
+              </div>
+            ))}
+          </div>
         </section>
       </div>
     </div>
