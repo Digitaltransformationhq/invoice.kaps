@@ -101,3 +101,19 @@ export function Wave({ points, hover, onHover, height = 'h-10' }: { height?: str
     </div>
   );
 }
+
+/** Pass / fail checks have no response time, so each run is one block. */
+export function ResultStrip({ history, hover, onHover, height = 'h-10', bar = 'h-5' }: { height?: string; bar?: string; history: Array<{ s: Status; t: string; ms: number | null }>; hover: number | null; onHover: (i: number | null) => void }) {
+  return (
+    <div className={`${height} flex items-center gap-[3px]`} onMouseLeave={() => onHover(null)} role="img" aria-label={`${history.filter((h) => h.s === 'ok').length} of the last ${history.length} checks passed`}>
+      {history.map((h, i) => (
+        <span
+          key={h.t}
+          onMouseEnter={() => onHover(i)}
+          className={`flex-1 min-w-0 ${bar} rounded-[3px] transition-opacity`}
+          style={{ background: h.s === 'ok' ? '#7c3aed' : COLOR[h.s], opacity: hover === i ? 1 : h.s === 'ok' ? 0.5 : 0.9 }}
+        />
+      ))}
+    </div>
+  );
+}

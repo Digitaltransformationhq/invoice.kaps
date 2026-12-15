@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Activity, AlertTriangle, CheckCircle2, History, Loader2 } from 'lucide-react';
 import { adminApi } from '../../../lib/adminSupabase';
 import { ErrorBox, LiveTag, PageHeader, Spinner, fmtDate, num, timeAgo, useLiveRefresh } from './adminUi';
-import { COLOR, MUTED, WORD, Wave, time, type Point, type Status } from './AdminWave';
+import { COLOR, MUTED, ResultStrip, WORD, Wave, time, type Point, type Status } from './AdminWave';
 
 interface Check {
   check_key: string;
@@ -138,22 +138,6 @@ function Figure({ label, value, note }: { label: string; value: ReactNode; note:
   );
 }
 
-/** Pass / fail checks have no response time, so each run is one block. */
-function ResultStrip({ history, hover, onHover }: { history: Check['history']; hover: number | null; onHover: (i: number | null) => void }) {
-  return (
-    <div className="h-20 flex items-center gap-[3px]" onMouseLeave={() => onHover(null)} role="img" aria-label={`${history.filter((h) => h.s === 'ok').length} of the last ${history.length} checks passed`}>
-      {history.map((h, i) => (
-        <span
-          key={h.t}
-          onMouseEnter={() => onHover(i)}
-          className="flex-1 h-8 rounded-[3px] transition-opacity"
-          style={{ background: h.s === 'ok' ? '#7c3aed' : COLOR[h.s], opacity: hover === i ? 1 : h.s === 'ok' ? 0.5 : 0.9 }}
-        />
-      ))}
-    </div>
-  );
-}
-
 function ServiceCard({ check, incidents }: { check: Check; incidents: Incident[] }) {
   const [hover, setHover] = useState<number | null>(null);
   const about = ABOUT[check.check_key];
@@ -200,7 +184,7 @@ function ServiceCard({ check, incidents }: { check: Check; incidents: Incident[]
         ) : timed ? (
           <Wave points={points} hover={hover} onHover={setHover} height="h-20" />
         ) : (
-          <ResultStrip history={check.history} hover={hover} onHover={setHover} />
+          <ResultStrip history={check.history} hover={hover} onHover={setHover} height="h-20" bar="h-8" />
         )}
         {series.length > 0 && (
           <div className="mt-2 flex items-center justify-between gap-2 text-[11.5px] text-[#6f6e7a] tabular-nums">

@@ -8,7 +8,7 @@ import { inr, num, timeAgo, useLiveRefresh } from './adminUi';
 import { explainError, pageName } from './AdminErrors';
 import { openFinder } from './AdminCommand';
 import { pulseLevel, usePulse } from './AdminLayout';
-import { COLOR, MUTED, WORD, Wave, time, type Point, type Status } from './AdminWave';
+import { COLOR, MUTED, ResultStrip, WORD, Wave, time, type Point, type Status } from './AdminWave';
 
 // ---------------------------------------------------------------------------
 // Data
@@ -156,11 +156,13 @@ function ServiceDonut({ checks }: { checks: Check[] }) {
 function ServiceTile({ check }: { check: Check }) {
   const [hover, setHover] = useState<number | null>(null);
   const bad = check.status !== 'ok';
-  // The last 40 checks (one every 5 minutes) that measured a response time.
-  const points = check.history.slice(-40).filter((p): p is Point => p.ms != null);
+  // The last 40 checks; those with a response time make the wave, and checks
+  // that only pass or fail show one bar per run instead.
+  const recent = check.history.slice(-40);
+  const points = recent.filter((p): p is Point => p.ms != null);
   const timed = points.length >= 2;
   const avg = timed ? Math.round(points.reduce((sum, p) => sum + p.ms, 0) / points.length) : null;
-  const at = hover != null ? points[hover] : null;
+  const at = hover != null ? (timed ? points : recent)[hover] : null;
 
   return (
     <Link
@@ -179,7 +181,7 @@ function ServiceTile({ check }: { check: Check }) {
         {!check.history.length ? (
           <div className="h-10 text-[11.5px] text-[#6f6e7a] flex items-center">Collecting data…</div>
         ) : !timed ? (
-          <div className="h-10 text-[11.5px] text-[#6f6e7a] flex items-center">Pass / fail check · not timed</div>
+          <ResultStrip history={recent} hover={hover} onHover={setHover} />
         ) : (
           <Wave points={points} hover={hover} onHover={setHover} />
         )}
@@ -187,7 +189,14 @@ function ServiceTile({ check }: { check: Check }) {
 
       <div className={`mt-2 flex items-center justify-between gap-2 text-[12px] ${MUTED} tabular-nums`}>
         {!timed ? (
-          <span>{check.status === 'ok' ? 'Last check passed' : 'Last check failed'}</span>
+          at ? (
+            <>
+              <span>{time(new Date(at.t), false)}</span>
+              <span style={{ color: COLOR[at.s] }}>{at.s === 'ok' ? 'Passed' : WORD[at.s]}</span>
+            </>
+          ) : (
+            <span>{check.status === 'ok' ? 'Last check passed' : 'Last check failed'}</span>
+          )
         ) : at ? (
           <>
             <span>{time(new Date(at.t), false)}{at.s !== 'ok' && <span style={{ color: COLOR[at.s] }}> · {WORD[at.s].toLowerCase()}</span>}</span>
