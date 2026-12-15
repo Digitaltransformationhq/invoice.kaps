@@ -17,15 +17,11 @@ import {
   todayIso,
   type ChallanPurpose,
 } from '../../../lib/deliveryChallans';
+import { isAlwaysInterState } from '../../../lib/taxSplit';
+import { GST_RATE_OPTIONS } from '../../../lib/gstRates';
 
 const DC_UNIT_OPTIONS = ['Nos', 'Hrs', 'Days', 'Kgs', 'Pcs'];
-const DC_GST_OPTIONS = [
-  { value: '0', label: '0%' },
-  { value: '5', label: '5%' },
-  { value: '12', label: '12%' },
-  { value: '18', label: '18%' },
-  { value: '28', label: '28%' },
-];
+const DC_GST_OPTIONS = GST_RATE_OPTIONS;
 const DC_TRANSPORT_MODES = ['Road', 'Rail', 'Air', 'Ship', 'Hand delivery'];
 
 interface LineItem {
@@ -244,7 +240,7 @@ export function DeliveryChallanCreate() {
     return invoices.filter((inv) => inv.customer_id === selectedCustomerId);
   }, [invoices, selectedCustomerId]);
 
-  const isInterState = Boolean(
+  const isInterState = isAlwaysInterState(customers.find((c) => c.id === selectedCustomerId)?.customerType) || Boolean(
     companyState &&
     consigneeState &&
     normalizeIndianState(companyState) !== normalizeIndianState(consigneeState),
@@ -1183,6 +1179,7 @@ export function DeliveryChallanCreate() {
         }}
         invoiceNumber={againstInvoice}
         placeOfSupply={placeOfSupply}
+        isInterState={isInterState}
         isFinalConsignment={isFinalConsignment}
         expectedReturnDate={expectedReturnDate}
         reason={reason}

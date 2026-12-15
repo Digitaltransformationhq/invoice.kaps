@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { useAuth } from '../../../contexts/AuthContext';
 import { supabase } from '../../../lib/supabase';
 import { extractPanFromGstin, normalizeGstin } from '../../../lib/gstin';
+import { GST_RATE_OPTIONS } from '../../../lib/gstRates';
 import { AppSelect } from '../common/AppSelect';
 import { DEFAULT_INVOICE_TEMPLATE_ID, INVOICE_TEMPLATES } from '../../../lib/invoiceTemplates';
 
@@ -1046,7 +1047,7 @@ function TaxSettings({
               value={String(settings.default_gst_rate)}
               onChange={(v) => setSettings({ ...settings, default_gst_rate: Number(v) })}
               disabled={!canEdit}
-              options={[{ value: '0', label: '0%' }, { value: '5', label: '5%' }, { value: '12', label: '12%' }, { value: '18', label: '18%' }, { value: '28', label: '28%' }]}
+              options={GST_RATE_OPTIONS}
               className="w-full px-3.5 h-11 border border-violet-300 dark:border-violet-400/30 bg-input-background rounded-lg text-[14px] text-foreground tabular-nums focus:outline-none focus:ring-2 focus:ring-violet-500/25 focus:border-violet-500/60 transition disabled:opacity-60 disabled:cursor-not-allowed"
             />
           </div>

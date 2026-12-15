@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Eye, Heading, Plus, Save, Send, Trash2 } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
+import { GST_RATES } from '../../../lib/gstRates';
 import { useAuth } from '../../../contexts/AuthContext';
 import { supabase } from '../../../lib/supabase';
 import { selectForUser } from '../../../lib/auditorData';
@@ -25,7 +26,7 @@ const blankHeading = (): QuotationLineItem => ({ id: crypto.randomUUID(), kind: 
 const field = 'w-full h-11 rounded-lg border border-violet-300 dark:border-violet-400/30 bg-input-background px-3.5 text-sm text-foreground outline-none focus:ring-2 focus:ring-violet-500/25 focus:border-violet-500/60 transition';
 const money = (value: number) => `₹${value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-interface Customer { id: string; name: string; gstin: string; email: string; phone: string; address: string; city: string; state: string }
+interface Customer { id: string; name: string; gstin: string; email: string; phone: string; address: string; city: string; state: string; customerType: string }
 interface CatalogItem { id: string; name: string; description: string; hsn: string; unit: string; rate: number; gst: number }
 
 export function QuotationCreate() {
@@ -59,10 +60,10 @@ export function QuotationCreate() {
   useEffect(() => {
     if (!user?.company_id) return;
     Promise.all([
-      selectForUser<any[]>(user, 'customers', 'customers', () => supabase.from('customers').select('id,name,gstin,email,phone,address,city,state').eq('company_id', user.company_id).eq('is_active', true).order('name')),
+      selectForUser<any[]>(user, 'customers', 'customers', () => supabase.from('customers').select('id,name,customer_type,gstin,email,phone,address,city,state').eq('company_id', user.company_id).eq('is_active', true).order('name')),
       selectForUser<any[]>(user, 'items', 'items', () => supabase.from('items').select('id,name,description,hsn,unit,selling_price,gst_rate').eq('company_id', user.company_id).eq('is_active', true).order('name')),
     ]).then(([customerResult, itemResult]) => {
-      if (!customerResult.error) setCustomers((customerResult.data || []).map(c => ({ id: c.id, name: c.name || '', gstin: c.gstin || '', email: c.email || '', phone: c.phone || '', address: c.address || '', city: c.city || '', state: c.state || '' })));
+      if (!customerResult.error) setCustomers((customerResult.data || []).map(c => ({ id: c.id, name: c.name || '', gstin: c.gstin || '', email: c.email || '', phone: c.phone || '', address: c.address || '', city: c.city || '', state: c.state || '', customerType: c.customer_type || '' })));
       if (!itemResult.error) setCatalog((itemResult.data || []).map(i => ({ id: i.id, name: i.name || '', description: i.description || '', hsn: i.hsn || '', unit: i.unit || 'Nos', rate: Number(i.selling_price || 0), gst: Number(i.gst_rate || 0) })));
     });
   }, [user?.company_id]);
@@ -106,7 +107,7 @@ export function QuotationCreate() {
     return next;
   });
   const moveProps = (index: number, id: string) => ({ onMoveUp: index > 0 ? () => moveLine(id, -1) : undefined, onMoveDown: index < items.length - 1 ? () => moveLine(id, 1) : undefined });
-  const customerDetails = selectedCustomer ? { name: selectedCustomer.name, gstin: selectedCustomer.gstin, email: selectedCustomer.email, phone: selectedCustomer.phone, address: selectedCustomer.address, city: selectedCustomer.city, state: selectedCustomer.state } : {};
+  const customerDetails = selectedCustomer ? { name: selectedCustomer.name, gstin: selectedCustomer.gstin, email: selectedCustomer.email, phone: selectedCustomer.phone, address: selectedCustomer.address, city: selectedCustomer.city, state: selectedCustomer.state, customerType: selectedCustomer.customerType } : {};
 
   const submit = async (nextStatus: QuotationRecord['status']) => {
     if (!user?.company_id) return toast.error('Company profile is not ready');
@@ -206,7 +207,7 @@ function UnitSelect({ item, updateItem }: Pick<ItemEditorProps, 'item' | 'update
   return <select className={field} value={item.unit} onChange={e => updateItem(item.id, { unit: e.target.value })}>{['Nos','JOB','Hrs','Days','Kgs','Mtr','Pcs'].map(unit => <option key={unit}>{unit}</option>)}</select>;
 }
 function GstSelect({ item, updateItem }: Pick<ItemEditorProps, 'item' | 'updateItem'>) {
-  return <select className={field} value={item.gst} onChange={e => updateItem(item.id, { gst: Number(e.target.value) })}>{[0,5,12,18,28].map(rate => <option key={rate} value={rate}>{rate}%</option>)}</select>;
+  return <select className={field} value={item.gst} onChange={e => updateItem(item.id, { gst: Number(e.target.value) })}>{GST_RATES.map(rate => <option key={rate} value={rate}>{rate}%</option>)}</select>;
 }
 function DesktopItemRow({ item, index, itemsCount, catalog, updateItem, chooseCatalogItem, remove, onMoveUp, onMoveDown }: ItemEditorProps) {
   const total = item.qty * item.rate * (1 - item.discount / 100) * (1 + item.gst / 100);

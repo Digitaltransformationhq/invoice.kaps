@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { adminApi } from '../../../lib/adminSupabase';
 import { isWholeRupee } from '../../../lib/invoiceDocument';
 import { storedInvoiceTemplateId } from '../../../lib/invoiceTemplates';
+import { savedInterState } from '../../../lib/taxSplit';
 import { InvoicePreview } from '../invoices/InvoicePreview';
 import { Modal, Spinner } from './adminUi';
 
@@ -60,6 +61,7 @@ function toPreviewProps(invoice: any) {
     customerType: invoice.customer_type || customer?.customer_type || '',
     billType,
     placeOfSupply: invoice.place_of_supply || '',
+    isInterState: savedInterState(invoice),
     reverseCharge: Boolean(invoice.reverse_charge),
     poNumber: invoice.po_number || '',
     poDate: invoice.po_date || '',

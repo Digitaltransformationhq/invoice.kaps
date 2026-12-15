@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import ExcelJS from 'exceljs';
 import { CreditNotePreview } from './CreditNotePreview';
 import { useAuth } from '../../../contexts/AuthContext';
+import { isAlwaysInterState, noteInterState } from '../../../lib/taxSplit';
 import { supabase } from '../../../lib/supabase';
 import { deleteForUser, logAuditorAction, selectForUser } from '../../../lib/auditorData';
 
@@ -43,6 +44,7 @@ interface CreditNoteRow {
   customerDetails: CreditNoteCustomer | null;
   originalInvoice: string;
   originalInvoiceId: string | null;
+  isInterState?: boolean;
   date: string;
   rawDate: string;
   amount: number;
@@ -136,6 +138,7 @@ export function CreditNotesList() {
         customerDetails,
         originalInvoice: invoice?.invoice_number || '—',
         originalInvoiceId: invoice?.id || null,
+        isInterState: noteInterState(invoice),
         date: formatNoteDate(note.note_date),
         rawDate: note.note_date || '',
         amount: Number(note.total_amount || 0),
@@ -159,7 +162,7 @@ export function CreditNotesList() {
               total_amount,
               status,
               customers(id, name, gstin, contact_name, email, phone, address, city, state),
-              invoices(id, invoice_number),
+              invoices(id, invoice_number, customer_type, cgst, sgst, igst),
               credit_note_items(id, item_name, description, hsn, quantity, unit, rate, gst_rate, taxable_amount, tax_amount, total_amount)
             `)
             .eq('company_id', user.company_id)
@@ -179,7 +182,7 @@ export function CreditNotesList() {
               total_amount,
               status,
               customers(id, name, gstin, contact_name, email, phone, address, city, state),
-              invoices(id, invoice_number),
+              invoices(id, invoice_number, customer_type, cgst, sgst, igst),
               debit_note_items(id, item_name, description, hsn, quantity, unit, rate, gst_rate, taxable_amount, tax_amount, total_amount)
             `)
             .eq('company_id', user.company_id)
@@ -194,6 +197,19 @@ export function CreditNotesList() {
       toast.error(`Could not load notes: ${err?.message}`);
       setCreditNotes([]);
     } else {
+      // The auditor RPC returns only the number of a note's invoice. Fetch the
+      // rest when an SEZ or export note needs it, or the auditor's copy would
+      // show a different tax than the owner's.
+      const missingTax = [...(creditRes.data || []), ...(debitRes.data || [])].filter(
+        (n: any) => n.invoices?.id && n.invoices.igst === undefined && isAlwaysInterState(n.customers?.customer_type),
+      );
+      if (missingTax.length > 0) {
+        const invoicesRes = await selectForUser<any[]>(user, 'invoices', 'invoices', () =>
+          Promise.resolve({ data: [], error: null }));
+        const byId = new Map((invoicesRes.data || []).map((inv: any) => [inv.id, inv]));
+        missingTax.forEach((n: any) => { n.invoices = byId.get(n.invoices.id) || n.invoices; });
+      }
+
       const credits = (creditRes.data || []).map((n: any) => mapNote(n, 'credit', 'credit_note_items'));
       const debits = (debitRes.data || []).map((n: any) => mapNote(n, 'debit', 'debit_note_items'));
       const merged = [...credits, ...debits].sort((a, b) => {
@@ -746,6 +762,7 @@ export function CreditNotesList() {
           noteType={viewingNote.type}
           reason={viewingNote.reason}
           originalInvoice={viewingNote.originalInvoice}
+          isInterState={viewingNote.isInterState}
           customer={viewingNote.customerDetails}
         />
       )}

@@ -25,6 +25,8 @@ interface InvoicePreviewProps {
   billType?: string;
   placeOfSupply?: string;
   sellerState?: string;
+  /** The split this document was saved with; unset, it is worked out from the two states. */
+  isInterState?: boolean;
   reverseCharge?: boolean;
   poNumber?: string;
   poDate?: string;
@@ -90,6 +92,7 @@ export function InvoicePreview({
   billType,
   placeOfSupply,
   sellerState,
+  isInterState,
   reverseCharge = false,
   poNumber,
   poDate,
@@ -243,7 +246,7 @@ export function InvoicePreview({
   const resolvedBuyerState = customer?.state || getGstinStateName(customer?.gstin) || '';
   const supplyState =
     placeOfSupply === 'Auto from customer' ? resolvedBuyerState : placeOfSupply || resolvedBuyerState;
-  const isInterStateSupply = Boolean(
+  const isInterStateSupply = isInterState ?? Boolean(
     companyState &&
     supplyState &&
     normalizeIndianState(companyState) !== normalizeIndianState(supplyState)

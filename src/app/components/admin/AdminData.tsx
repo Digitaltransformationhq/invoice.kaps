@@ -1,6 +1,7 @@
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Database, FileText, Lock, Search, Trash2, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { GST_RATE_OPTIONS } from '../../../lib/gstRates';
 import { adminApi } from '../../../lib/adminSupabase';
 import { Badge, Button, ConfirmDialog, ErrorBox, Modal, Spinner, Toggle, fmtDate, humanize, inputClass, inr, tableHeadClass, useLiveRefresh } from './adminUi';
 import { AdminInvoiceView } from './AdminInvoiceView';
@@ -96,7 +97,7 @@ type Choice = { value: string; label: string };
 type ChoiceSet = { options: Choice[]; allowEmpty?: boolean };
 
 const plain = (values: Array<string | number>): Choice[] => values.map((v) => ({ value: String(v), label: String(v) }));
-const GST_RATES: ChoiceSet = { options: [0, 5, 12, 18, 28].map((r) => ({ value: String(r), label: `${r}%` })) };
+const GST_RATES: ChoiceSet = { options: GST_RATE_OPTIONS };
 const STATES: ChoiceSet = { options: plain(INDIAN_STATES), allowEmpty: true };
 const TEMPLATES: Choice[] = INVOICE_TEMPLATES.map((t) => ({ value: t.id, label: t.name }));
 const UNITS: ChoiceSet = { options: plain(['Nos', 'Pcs', 'JOB', 'HRS', 'Hrs', 'Days', 'Kgs', 'MTR', 'Mtr', 'SQFT', 'BAG', 'Bags', 'BOX']), allowEmpty: true };

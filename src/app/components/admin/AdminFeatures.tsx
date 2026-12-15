@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'r
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import {
-  BarChart3, Boxes, ChevronRight, ClipboardList, FileMinus, FileText, Package, Receipt, ShieldCheck, Truck, Users, Wallet,
+  BarChart3, Boxes, ChevronRight, ClipboardList, FileCheck, FileMinus, FileText, Package, Receipt, ShieldCheck, Truck, Users, Wallet,
 } from 'lucide-react';
 import { adminApi } from '../../../lib/adminSupabase';
 import { ErrorBox, LiveTag, PageHeader, Spinner, Toggle, useLiveRefresh } from './adminUi';
@@ -14,6 +14,7 @@ export const FEATURE_LABELS: Record<string, string> = {
   quotations: 'Estimates & Quotations',
   'delivery-challans': 'Delivery Challans',
   'credit-notes': 'Credit / Debit Notes',
+  'e-invoice': 'E-invoice JSON',
   receipts: 'Receipts',
   outstanding: 'Outstanding',
   reports: 'Reports & GSTR-1',
@@ -28,6 +29,7 @@ const FEATURE_INFO: Record<string, { icon: ComponentType<{ className?: string }>
   quotations: { icon: ClipboardList, about: 'Estimates that convert into invoices' },
   'delivery-challans': { icon: Truck, about: 'Goods sent without a sale' },
   'credit-notes': { icon: FileMinus, about: 'Returns and price corrections' },
+  'e-invoice': { icon: FileCheck, about: 'Checks invoices and makes the file for the e-invoice portal' },
   receipts: { icon: Receipt, about: 'Payments received against invoices' },
   outstanding: { icon: Wallet, about: 'Who owes what, and for how long' },
   reports: { icon: BarChart3, about: 'Sales reports and the GSTR-1 export' },

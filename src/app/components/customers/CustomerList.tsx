@@ -6,6 +6,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { deleteForUser, insertForUser, selectForUser, updateForUser } from '../../../lib/auditorData';
 import { extractPanFromGstin, getGstinStateName, normalizeGstin } from '../../../lib/gstin';
 import { AppSelect } from '../common/AppSelect';
+import { PinCodeInput } from '../common/PinCodeInput';
 
 const CUSTOMER_TYPES = ['B2B', 'B2C', 'SEZ', 'Export', 'Composition', 'Nil Rated', 'Exempt Supply'];
 
@@ -24,6 +25,7 @@ interface Customer {
   city: string;
   state: string;
   address: string;
+  pinCode: string;
 }
 
 export function CustomerList() {
@@ -67,6 +69,7 @@ export function CustomerList() {
         city: customer.city || '',
         state: customer.state || getGstinStateName(customer.gstin) || '',
         address: customer.address || '',
+        pinCode: customer.pin_code || '',
         revenue: stats.revenue,
         invoices: stats.invoices,
         outstanding: stats.outstanding,
@@ -87,7 +90,7 @@ export function CustomerList() {
       selectForUser<any[]>(user, 'customers', 'customers', () =>
         supabase
           .from('customers')
-          .select('id, name, customer_type, gstin, pan, contact_name, email, phone, city, state, address')
+          .select('id, name, customer_type, gstin, pan, contact_name, email, phone, city, state, address, pin_code')
           .eq('company_id', user.company_id)
           .eq('is_active', true)
           .order('name', { ascending: true })
@@ -147,6 +150,7 @@ export function CustomerList() {
         city: newCustomer.city.trim(),
         state: newCustomer.state.trim() || getGstinStateName(newCustomer.gstin) || null,
         address: newCustomer.address.trim(),
+        pin_code: newCustomer.pinCode.trim() || null,
       };
 
     const { error } = await insertForUser(user, 'customers', 'customers', () =>
@@ -179,6 +183,7 @@ export function CustomerList() {
         city: updatedCustomer.city.trim(),
         state: updatedCustomer.state.trim() || getGstinStateName(updatedCustomer.gstin) || null,
         address: updatedCustomer.address.trim(),
+        pin_code: updatedCustomer.pinCode.trim() || null,
       };
 
     const { error } = await updateForUser(user, 'customers', 'customers', () =>
@@ -453,6 +458,7 @@ function AddCustomerModal({ onClose, onAdd }: { onClose: () => void; onAdd: (cus
     city: '',
     state: '',
     address: '',
+    pinCode: '',
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -609,6 +615,16 @@ function AddCustomerModal({ onClose, onAdd }: { onClose: () => void; onAdd: (cus
                   className="w-full px-3 py-2 border border-violet-300 dark:border-violet-400/30 bg-background rounded text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                 />
               </div>
+              <div>
+                <label className="block text-sm font-medium text-violet-600 dark:text-violet-300 mb-2">
+                  PIN Code
+                </label>
+                <PinCodeInput
+                  value={formData.pinCode}
+                  onChange={(v) => handleChange('pinCode', v)}
+                  className="w-full px-3 py-2 border border-violet-300 dark:border-violet-400/30 bg-background rounded text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-60 disabled:cursor-not-allowed"
+                />
+              </div>
             </div>
           </div>
 
@@ -662,6 +678,7 @@ function EditCustomerModal({ customer, onClose, onSave }: { customer: any; onClo
     city: customer.city,
     state: customer.state || getGstinStateName(customer.gstin) || '',
     address: customer.address,
+    pinCode: customer.pinCode || '',
     revenue: customer.revenue,
     invoices: customer.invoices,
     outstanding: customer.outstanding,
@@ -826,6 +843,13 @@ function EditCustomerModal({ customer, onClose, onSave }: { customer: any; onClo
                       onChange={(e) => handleChange('state', e.target.value)}
                       placeholder="Maharashtra"
                       className={inputCls}
+                    />
+                  </FieldRow>
+                  <FieldRow label="PIN Code">
+                    <PinCodeInput
+                      value={formData.pinCode}
+                      onChange={(v) => handleChange('pinCode', v)}
+                      className={`${inputCls} disabled:opacity-60 disabled:cursor-not-allowed`}
                     />
                   </FieldRow>
                 </div>

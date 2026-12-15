@@ -12,6 +12,10 @@ import ExcelJS from 'exceljs';
 import { supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../contexts/AuthContext';
 import { deleteForUser, logAuditorAction, selectForUser, updateForUser } from '../../../lib/auditorData';
+import { useFeatureFlags } from '../../../lib/platformConfig';
+import { savedInterState } from '../../../lib/taxSplit';
+import type { EInvoiceInput } from '../../../lib/einvoice';
+import { EInvoiceDialog } from './EInvoiceDialog';
 import { useTaxpayerType } from '../../../lib/useTaxpayerType';
 
 interface InvoiceRow {
@@ -23,6 +27,9 @@ interface InvoiceRow {
   rawDate: string;
   dueDate: string;
   amount: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
   paidAmount: number;
   customerId?: string | null;
   status: string;
@@ -42,6 +49,10 @@ interface InvoiceRow {
 export function InvoiceList() {
   const { user } = useAuth();
   const { isComposition } = useTaxpayerType();
+  // Opposite of the other switches: a missing flag means OFF, so e-invoicing
+  // only ever appears for companies it was turned on for in the admin panel.
+  const canEInvoice = useFeatureFlags(user?.company_id)['e-invoice'] === true && !isComposition;
+  const [eInvoice, setEInvoice] = useState<Omit<EInvoiceInput, 'seller' | 'today'> | null>(null);
   const [invoices, setInvoices] = useState<InvoiceRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -114,6 +125,7 @@ export function InvoiceList() {
         city: customer.city || '',
         state: customer.state || '',
         address: customer.address || '',
+        pinCode: customer.pin_code || '',
       } : invoice.customer_name ? {
         id: '',
         companyName: invoice.customer_name,
@@ -130,6 +142,9 @@ export function InvoiceList() {
       dueDate: formatDate(invoice.due_date),
       rawDueDate: invoice.due_date || '',
       amount: Number(invoice.total_amount || 0),
+      cgst: Number(invoice.cgst || 0),
+      sgst: Number(invoice.sgst || 0),
+      igst: Number(invoice.igst || 0),
       paidAmount: Number(invoice.paid_amount || 0),
       customerId: customer?.id || invoice.customer_id || null,
       status: invoice.status || 'draft',
@@ -168,6 +183,9 @@ export function InvoiceList() {
         invoice_number,
         invoice_date,
         due_date,
+        cgst,
+        sgst,
+        igst,
         total_amount,
         paid_amount,
         customer_id,
@@ -185,7 +203,7 @@ export function InvoiceList() {
         remarks,
         terms,
         invoice_template,
-        customers(id, name, customer_type, gstin, contact_name, email, phone, city, state, address),
+        customers(id, name, customer_type, gstin, contact_name, email, phone, city, state, address, pin_code),
         invoice_items(id, item_name, description, hsn, quantity, unit, rate, discount_percent, gst_rate, total_amount, sort_order, items(type))
       `)
         .eq('company_id', user.company_id)
@@ -278,6 +296,33 @@ export function InvoiceList() {
 
   const handleDownload = (invoice: any) => {
     alert(`Downloading ${invoice.id} as PDF...`);
+    setOpenMenuId(null);
+  };
+
+  const handleEInvoice = (invoice: InvoiceRow) => {
+    const customer = invoice.customerDetails;
+    setEInvoice({
+      invoiceNumber: invoice.id,
+      invoiceDate: invoice.rawDate,
+      status: invoice.status,
+      customerType: invoice.customerType || '',
+      placeOfSupply: invoice.placeOfSupply || '',
+      reverseCharge: Boolean(invoice.reverseCharge),
+      cgst: invoice.cgst,
+      sgst: invoice.sgst,
+      igst: invoice.igst,
+      totalAmount: invoice.amount,
+      buyer: {
+        name: customer?.companyName || '',
+        gstin: customer?.gstin || '',
+        address: customer?.address || '',
+        city: customer?.city || '',
+        pinCode: customer?.pinCode || '',
+        phone: customer?.phone || '',
+        email: customer?.email || '',
+      },
+      lines: invoice.lineItems,
+    });
     setOpenMenuId(null);
   };
 
@@ -1063,6 +1108,15 @@ export function InvoiceList() {
               <Copy className="w-4 h-4 text-muted-foreground" />
               <span className="text-sm text-foreground">Duplicate</span>
             </button>
+            {canEInvoice && invoice.status !== 'draft' && (
+              <button
+                onClick={() => handleEInvoice(invoice)}
+                className="w-full flex items-center gap-2 px-4 py-2 hover:bg-violet-50 dark:hover:bg-violet-500/10 transition-colors text-left"
+              >
+                <FileCheck className="w-4 h-4 text-muted-foreground" />
+                <span className="text-sm text-foreground">E-invoice JSON</span>
+              </button>
+            )}
             {invoice.status === 'draft' ? (
               <button
                 onClick={() => handleCreateInvoice(invoice)}
@@ -1133,6 +1187,7 @@ export function InvoiceList() {
           customerType={selectedInvoice.customerType}
           billType={selectedInvoice.billType}
           placeOfSupply={selectedInvoice.placeOfSupply}
+          isInterState={savedInterState(selectedInvoice)}
           reverseCharge={selectedInvoice.reverseCharge}
           poNumber={selectedInvoice.poNumber}
           poDate={selectedInvoice.poDate}
@@ -1144,6 +1199,8 @@ export function InvoiceList() {
           roundOff={isWholeRupee(selectedInvoice.amount)}
         />
       )}
+
+      {eInvoice && <EInvoiceDialog invoice={eInvoice} onClose={() => setEInvoice(null)} />}
 
       {/* Record Payment Dialog */}
       {paymentInvoice && (

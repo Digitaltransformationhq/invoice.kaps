@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download, Mail, MessageCircle, Printer, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { isAlwaysInterState } from '../../../lib/taxSplit';
 import { useAuth } from '../../../contexts/AuthContext';
 import { supabase } from '../../../lib/supabase';
 import { getGstinStateName, normalizeIndianState } from '../../../lib/gstin';
@@ -12,7 +13,7 @@ import { useInvoiceTemplate } from '../../../lib/useInvoiceTemplate';
 import { usePreviewFit } from '../../../lib/usePreviewFit';
 import { isHeadingLine, type QuotationLineItem } from '../../../lib/quotations';
 
-interface CustomerDetails { name?: string; gstin?: string; email?: string; phone?: string; address?: string; city?: string; state?: string; contactName?: string }
+interface CustomerDetails { name?: string; gstin?: string; email?: string; phone?: string; address?: string; city?: string; state?: string; customerType?: string; contactName?: string }
 
 interface Props {
   open: boolean;
@@ -98,7 +99,8 @@ export function QuotationPreview({ open, onClose, number, date, validUntil, cust
 
   const companyState = company.state || getGstinStateName(company.gstin) || '';
   const buyerState = customer.state || getGstinStateName(customer.gstin) || '';
-  const isInterStateSupply = Boolean(
+  // Quotations saved before the type was recorded keep comparing the states.
+  const isInterStateSupply = isAlwaysInterState(customer.customerType) || Boolean(
     companyState && buyerState && normalizeIndianState(companyState) !== normalizeIndianState(buyerState),
   );
 

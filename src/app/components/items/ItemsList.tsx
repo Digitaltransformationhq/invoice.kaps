@@ -3,6 +3,7 @@ import { Plus, Search, Filter, Edit, Trash2, Package, X, Upload, Download, FileS
 import ExcelJS from 'exceljs';
 import { toast } from 'sonner';
 import { supabase } from '../../../lib/supabase';
+import { GST_RATES } from '../../../lib/gstRates';
 import { useAuth } from '../../../contexts/AuthContext';
 import { deleteForUser, insertForUser, selectForUser, updateForUser } from '../../../lib/auditorData';
 import { AppSelect } from '../common/AppSelect';
@@ -23,7 +24,6 @@ interface Item {
   stock?: number;
 }
 
-const GST_RATES = [0, 5, 12, 18, 28];
 const IMPORT_TEMPLATE_URL = '/templates/items-services-import-template.xlsx';
 const MAX_IMPORT_ROWS = 5000;
 type StockFilter = 'all' | 'in-stock' | 'out-of-stock';
@@ -386,7 +386,7 @@ export function ItemsList() {
         if (!raw.unit) rowErrors.push('Unit is required');
         if (!Number.isFinite(sellingPrice) || sellingPrice < 0) rowErrors.push('Selling Price must be zero or more');
         if (!Number.isFinite(purchasePrice) || purchasePrice < 0) rowErrors.push('Purchase Price must be zero or more');
-        if (!GST_RATES.includes(gst)) rowErrors.push('GST Rate must be 0, 5, 12, 18, or 28');
+        if (!GST_RATES.includes(gst)) rowErrors.push(`GST Rate must be one of ${GST_RATES.join(', ')}`);
         if (!Number.isFinite(stock) || stock < 0) rowErrors.push('Opening Stock must be zero or more');
         if (normalizedName && namesInFile.has(normalizedName)) rowErrors.push('Item Name is duplicated in this file');
         if (normalizedName && existingNames.has(normalizedName)) rowErrors.push('an active item with this name already exists');

@@ -47,6 +47,8 @@ interface DeliveryChallanPreviewProps {
   consignee: Consignee;
   invoiceNumber: string;
   placeOfSupply: string;
+  /** The split this document was saved with; unset, it is worked out from the two states. */
+  isInterState?: boolean;
   isFinalConsignment: boolean;
   expectedReturnDate: string;
   reason: string;
@@ -64,6 +66,7 @@ export function DeliveryChallanPreview({
   consignee,
   invoiceNumber,
   placeOfSupply,
+  isInterState,
   isFinalConsignment,
   expectedReturnDate,
   reason,
@@ -160,7 +163,7 @@ export function DeliveryChallanPreview({
   const consigneeState = consignee?.state || getGstinStateName(consignee?.gstin) || '';
   const consigneeGstin = consignee?.gstin || '';
 
-  const isInterStateSupply = Boolean(
+  const isInterStateSupply = isInterState ?? Boolean(
     companyState &&
     consigneeState &&
     normalizeIndianState(companyState) !== normalizeIndianState(consigneeState),

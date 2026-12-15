@@ -44,6 +44,8 @@ interface CreditNotePreviewProps {
   noteType: 'credit' | 'debit';
   reason: string;
   originalInvoice: string;
+  /** The split on the original SEZ or export invoice; unset, the two states decide. */
+  isInterState?: boolean;
   customer?: Customer | null;
 }
 
@@ -56,6 +58,7 @@ export function CreditNotePreview({
   noteType,
   reason,
   originalInvoice,
+  isInterState,
   customer,
 }: CreditNotePreviewProps) {
   const { user } = useAuth();
@@ -158,7 +161,7 @@ export function CreditNotePreview({
   const buyerEmail = customer?.email || '';
 
   const supplyState = buyerState;
-  const isInterStateSupply = Boolean(
+  const isInterStateSupply = isInterState ?? Boolean(
     companyState &&
     supplyState &&
     normalizeIndianState(companyState) !== normalizeIndianState(supplyState),

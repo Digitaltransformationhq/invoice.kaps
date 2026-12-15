@@ -14,6 +14,9 @@ import { useInvoiceTemplate } from '../../../lib/useInvoiceTemplate';
 import { storedInvoiceTemplateId } from '../../../lib/invoiceTemplates';
 import { formatRoundOff, roundInvoiceTotal } from '../../../lib/invoiceDocument';
 import { AppSelect } from '../common/AppSelect';
+import { PinCodeInput } from '../common/PinCodeInput';
+import { isAlwaysInterState, savedInterState } from '../../../lib/taxSplit';
+import { GST_RATE_OPTIONS } from '../../../lib/gstRates';
 import { getQuotation } from '../../../lib/quotations';
 
 // Today as yyyy-mm-dd in the user's own timezone. Built from the local parts
@@ -39,13 +42,6 @@ const addDays = (isoDate: string, days: number) => {
 // option in the Unit dropdown; a custom value is kept per line item.
 const LINE_UNIT_OPTIONS = ['JOB', 'Hrs', 'Nos', 'Kgs', 'Mtr', 'Bags'];
 const ITEM_UNIT_OPTIONS = ['Nos', 'JOB', 'HRS', 'Days', 'Kgs', 'MTR', 'SQFT', 'BAG', 'BOX', 'Pcs'];
-const GST_RATE_OPTIONS = [
-  { value: '0', label: '0%' },
-  { value: '5', label: '5%' },
-  { value: '12', label: '12%' },
-  { value: '18', label: '18%' },
-  { value: '28', label: '28%' },
-];
 
 interface LineItem {
   id: string;
@@ -74,6 +70,7 @@ interface Customer {
   city: string;
   state: string;
   address: string;
+  pinCode: string;
 }
 
 interface CatalogItem {
@@ -131,6 +128,8 @@ export function InvoiceCreate() {
   const termsTouched = useRef(false);
   const [placeOfSupply, setPlaceOfSupply] = useState('Auto from customer');
   const [reverseCharge, setReverseCharge] = useState(false);
+  // Editing: the split the invoice was issued with, to warn when saving would change it.
+  const [issuedInterState, setIssuedInterState] = useState<boolean | undefined>();
   const [poNumber, setPoNumber] = useState('');
   const [poDate, setPoDate] = useState('');
   const [vehicleNo, setVehicleNo] = useState('');
@@ -149,7 +148,8 @@ export function InvoiceCreate() {
     phone: '',
     city: '',
     state: '',
-    address: ''
+    address: '',
+    pinCode: ''
   });
   const [lineItems, setLineItems] = useState<LineItem[]>([
     {
@@ -189,6 +189,7 @@ export function InvoiceCreate() {
     city: customer.city || '',
     state: customer.state || getGstinStateName(customer.gstin) || '',
     address: customer.address || '',
+    pinCode: customer.pin_code || '',
   });
 
   const mapCatalogItemFromDatabase = (item: any): CatalogItem => ({
@@ -215,7 +216,7 @@ export function InvoiceCreate() {
     const { data, error } = await selectForUser<any[]>(user, 'customers', 'customers', () =>
       supabase
         .from('customers')
-        .select('id, name, customer_type, gstin, pan, contact_name, email, phone, city, state, address')
+        .select('id, name, customer_type, gstin, pan, contact_name, email, phone, city, state, address, pin_code')
         .eq('company_id', user.company_id)
         .eq('is_active', true)
         .order('name', { ascending: true })
@@ -345,6 +346,7 @@ export function InvoiceCreate() {
     setIssuedTemplateId(storedInvoiceTemplateId(invoice.invoice_template));
     setPlaceOfSupply(invoice.place_of_supply || 'Auto from customer');
     setReverseCharge(Boolean(invoice.reverse_charge));
+    setIssuedInterState(savedInterState(invoice));
     setPoNumber(invoice.po_number || '');
     setPoDate(invoice.po_date || '');
     setVehicleNo(invoice.vehicle_number || '');
@@ -617,6 +619,7 @@ export function InvoiceCreate() {
     city: '',
     state: '',
     address: '',
+    pinCode: '',
   } : null;
   const invoiceCustomer = selectedCustomerDetails || detachedCustomer;
   // An unregistered buyer is B2C, not B2B — stamping B2B on an invoice with no
@@ -625,7 +628,7 @@ export function InvoiceCreate() {
   const supplyState = placeOfSupply === 'Auto from customer'
     ? selectedCustomerDetails?.state || getGstinStateName(selectedCustomerDetails?.gstin) || ''
     : placeOfSupply;
-  const isInterStateSupply = Boolean(
+  const isInterStateSupply = isAlwaysInterState(selectedCustomerType) || Boolean(
     sellerState &&
     supplyState &&
     normalizeIndianState(sellerState) !== normalizeIndianState(supplyState)
@@ -1055,13 +1058,14 @@ export function InvoiceCreate() {
         city: newCustomer.city.trim(),
         state: newCustomer.state.trim() || getGstinStateName(newCustomer.gstin) || null,
         address: newCustomer.address.trim(),
+        pin_code: newCustomer.pinCode.trim() || null,
       };
 
     const { data, error } = await insertForUser<any>(user, 'customers', 'customers', () =>
       supabase
         .from('customers')
         .insert(record)
-        .select('id, name, customer_type, gstin, pan, contact_name, email, phone, city, state, address')
+        .select('id, name, customer_type, gstin, pan, contact_name, email, phone, city, state, address, pin_code')
         .single(),
       record,
       record.name
@@ -1088,7 +1092,8 @@ export function InvoiceCreate() {
       phone: '',
       city: '',
       state: '',
-      address: ''
+      address: '',
+      pinCode: ''
     });
     toast.success('Customer saved');
   };
@@ -1848,6 +1853,11 @@ export function InvoiceCreate() {
                       <span className="font-medium text-foreground tabular-nums">₹{sgst.toFixed(2)}</span>
                     </div>
                   )}
+                  {issuedInterState === false && isAlwaysInterState(selectedCustomerType) && totalGST > 0 && (
+                    <p role="alert" className="text-[12px] leading-relaxed text-warning">
+                      This invoice was issued with CGST + SGST. {selectedCustomerType} sales must charge IGST, so saving will change it.
+                    </p>
+                  )}
                 </>
               )}
               {isComposition && (
@@ -1923,6 +1933,7 @@ export function InvoiceCreate() {
         billType={derivedBillType}
         placeOfSupply={placeOfSupply}
         sellerState={sellerState}
+        isInterState={isInterStateSupply}
         reverseCharge={reverseCharge}
         poNumber={poNumber}
         poDate={poDate}
@@ -2036,7 +2047,8 @@ export function InvoiceCreate() {
                     phone: '',
                     city: '',
                     state: '',
-                    address: ''
+                    address: '',
+                    pinCode: ''
                   });
                 }}
                 className="p-1 hover:bg-muted rounded transition-colors"
@@ -2172,6 +2184,16 @@ export function InvoiceCreate() {
                         className="w-full px-4 py-2.5 border border-input bg-background rounded-lg focus:outline-none focus:ring-2 focus:ring-accent focus:border-transparent text-sm"
                       />
                     </div>
+                    <div>
+                      <label className="block text-sm font-medium text-foreground mb-2">
+                        PIN Code
+                      </label>
+                      <PinCodeInput
+                        value={newCustomer.pinCode}
+                        onChange={(v) => setNewCustomer({ ...newCustomer, pinCode: v })}
+                        className="w-full px-4 py-2.5 border border-input bg-background rounded-lg focus:outline-none focus:ring-2 focus:ring-accent focus:border-transparent text-sm disabled:opacity-60 disabled:cursor-not-allowed"
+                      />
+                    </div>
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-foreground mb-2">
@@ -2205,7 +2227,8 @@ export function InvoiceCreate() {
                     phone: '',
                     city: '',
                     state: '',
-                    address: ''
+                    address: '',
+                    pinCode: ''
                   });
                 }}
                 className="px-6 py-2.5 border border-border rounded-lg hover:bg-muted transition-colors text-sm font-medium"
@@ -2214,7 +2237,7 @@ export function InvoiceCreate() {
               </button>
               <button
                 onClick={handleAddCustomer}
-                disabled={isSavingCustomer || !newCustomer.companyName || !newCustomer.city || !newCustomer.state || !newCustomer.address}
+                disabled={isSavingCustomer || (newCustomer.pinCode !== '' && newCustomer.pinCode.length !== 6) || !newCustomer.companyName || !newCustomer.city || !newCustomer.state || !newCustomer.address}
                 className="px-6 py-2.5 bg-accent text-white rounded-lg hover:bg-accent/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed text-sm font-medium"
               >
                 {isSavingCustomer ? 'Saving...' : 'Add Customer'}

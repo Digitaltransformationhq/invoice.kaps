@@ -4,19 +4,15 @@ import { ArrowLeft, Plus, Trash2, Save, Send, Eye, ChevronDown, ChevronUp } from
 import { toast } from 'sonner';
 import { CreditNotePreview } from './CreditNotePreview';
 import { useAuth } from '../../../contexts/AuthContext';
+import { noteInterState } from '../../../lib/taxSplit';
 import { supabase } from '../../../lib/supabase';
 import { insertForUser, selectForUser } from '../../../lib/auditorData';
 import { AppSelect } from '../common/AppSelect';
 import { useTaxpayerType } from '../../../lib/useTaxpayerType';
+import { GST_RATE_OPTIONS } from '../../../lib/gstRates';
 
 const CN_UNIT_OPTIONS = ['Nos', 'Hrs', 'Days', 'Kgs', 'Pcs'];
-const CN_GST_OPTIONS = [
-  { value: '0', label: '0%' },
-  { value: '5', label: '5%' },
-  { value: '12', label: '12%' },
-  { value: '18', label: '18%' },
-  { value: '28', label: '28%' },
-];
+const CN_GST_OPTIONS = GST_RATE_OPTIONS;
 
 interface LineItem {
   id: string;
@@ -49,6 +45,7 @@ interface InvoiceRow {
   invoice_number: string;
   customer_id: string | null;
   customer_name: string;
+  isInterState?: boolean;
 }
 
 const getFinancialYear = (dateValue?: string) => {
@@ -116,7 +113,7 @@ export function CreditNoteCreate() {
           Promise.resolve(
             supabase
               .from('invoices')
-              .select('id, invoice_number, customer_id, customers(name)')
+              .select('id, invoice_number, customer_id, customer_type, cgst, sgst, igst, customers(name)')
               .eq('company_id', user.company_id)
               .order('invoice_date', { ascending: false })
               .limit(100)
@@ -149,6 +146,7 @@ export function CreditNoteCreate() {
             invoice_number: inv.invoice_number,
             customer_id: inv.customer_id,
             customer_name: cust?.name || '',
+            isInterState: noteInterState(inv),
           };
         }));
       }
@@ -963,6 +961,7 @@ export function CreditNoteCreate() {
         noteType={noteType}
         reason={[reason.trim(), additionalNotes.trim()].filter(Boolean).join('\n\n')}
         originalInvoice={originalInvoice}
+        isInterState={invoices.find((inv) => inv.invoice_number === originalInvoice)?.isInterState}
         customer={selectedCustomer ? {
           id: selectedCustomer.id,
           companyName: selectedCustomer.name,

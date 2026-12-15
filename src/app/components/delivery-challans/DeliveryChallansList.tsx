@@ -3,6 +3,7 @@ import { Plus, Search, Filter, Eye, Trash2, X, AlertTriangle } from 'lucide-reac
 import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import { DeliveryChallanPreview } from './DeliveryChallanPreview';
+import { savedInterState } from '../../../lib/taxSplit';
 import { useAuth } from '../../../contexts/AuthContext';
 import { supabase } from '../../../lib/supabase';
 import { deleteForUser, logAuditorAction, selectForUser } from '../../../lib/auditorData';
@@ -37,6 +38,7 @@ interface ChallanRow {
   date: string;
   rawDate: string;
   placeOfSupply: string;
+  isInterState?: boolean;
   isFinalConsignment: boolean;
   expectedReturnDate: string;
   reason: string;
@@ -110,6 +112,9 @@ export function DeliveryChallansList() {
             transporter_name,
             lr_number,
             eway_bill_number,
+            cgst,
+            sgst,
+            igst,
             total_amount,
             status,
             customers(id, name),
@@ -160,6 +165,7 @@ export function DeliveryChallansList() {
           date: formatChallanDate(c.challan_date),
           rawDate: c.challan_date || '',
           placeOfSupply: c.place_of_supply || '',
+          isInterState: savedInterState(c),
           isFinalConsignment: Boolean(c.is_final_consignment),
           expectedReturnDate: c.expected_return_date || '',
           reason: c.reason || '',
@@ -437,6 +443,7 @@ export function DeliveryChallansList() {
           }}
           invoiceNumber={viewingChallan.invoiceNumber}
           placeOfSupply={viewingChallan.placeOfSupply}
+          isInterState={viewingChallan.isInterState}
           isFinalConsignment={viewingChallan.isFinalConsignment}
           expectedReturnDate={viewingChallan.expectedReturnDate}
           reason={viewingChallan.reason}
