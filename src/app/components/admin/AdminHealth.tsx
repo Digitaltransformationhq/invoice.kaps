@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Activity, AlertTriangle, CheckCircle2, History, Loader2 } from 'lucide-react';
 import { adminApi } from '../../../lib/adminSupabase';
 import { ErrorBox, LiveTag, PageHeader, Spinner, fmtDate, num, timeAgo, useLiveRefresh } from './adminUi';
-import { COLOR, MUTED, ResultStrip, WORD, Wave, time, type Point, type Status } from './AdminWave';
+import { COLOR, MUTED, ResultStrip, WORD, Wave, isTimed, time, wavePoints, type Status } from './AdminWave';
 
 interface Check {
   check_key: string;
@@ -141,17 +141,17 @@ function Figure({ label, value, note }: { label: string; value: ReactNode; note:
 function ServiceCard({ check, incidents }: { check: Check; incidents: Incident[] }) {
   const [hover, setHover] = useState<number | null>(null);
   const about = ABOUT[check.check_key];
-  const points = check.history.filter((p): p is Point => p.ms != null);
-  const timed = points.length >= 2;
+  const points = wavePoints(check.history);
+  const timed = isTimed(points);
   const series = timed ? points : check.history;
   const at = hover != null ? series[hover] : null;
-  const ms = points.map((p) => p.ms);
+  const ms = points.flatMap((p) => (p.ms != null ? [p.ms] : []));
   const failed = check.history.filter((h) => h.s !== 'ok').length;
   const last = incidents[0];
 
   const stats = [
     ...(timed ? [
-      { label: 'Now', value: `${num(check.latency_ms ?? ms[ms.length - 1])} ms` },
+      { label: 'Now', value: check.latency_ms != null ? `${num(check.latency_ms)} ms` : '—' },
       { label: 'Average', value: `${num(Math.round(ms.reduce((a, b) => a + b, 0) / ms.length))} ms` },
       { label: 'Fastest', value: `${num(Math.min(...ms))} ms` },
       { label: 'Slowest', value: `${num(Math.max(...ms))} ms` },

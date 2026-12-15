@@ -8,7 +8,7 @@ import { inr, num, timeAgo, useLiveRefresh } from './adminUi';
 import { explainError, pageName } from './AdminErrors';
 import { openFinder } from './AdminCommand';
 import { pulseLevel, usePulse } from './AdminLayout';
-import { COLOR, MUTED, ResultStrip, WORD, Wave, time, type Point, type Status } from './AdminWave';
+import { COLOR, MUTED, ResultStrip, WORD, Wave, isTimed, time, wavePoints, type Status } from './AdminWave';
 
 // ---------------------------------------------------------------------------
 // Data
@@ -159,9 +159,10 @@ function ServiceTile({ check }: { check: Check }) {
   // The last 40 checks; those with a response time make the wave, and checks
   // that only pass or fail show one bar per run instead.
   const recent = check.history.slice(-40);
-  const points = recent.filter((p): p is Point => p.ms != null);
-  const timed = points.length >= 2;
-  const avg = timed ? Math.round(points.reduce((sum, p) => sum + p.ms, 0) / points.length) : null;
+  const points = wavePoints(recent);
+  const timed = isTimed(points);
+  const ms = points.flatMap((p) => (p.ms != null ? [p.ms] : []));
+  const avg = timed ? Math.round(ms.reduce((sum, v) => sum + v, 0) / ms.length) : null;
   const at = hover != null ? (timed ? points : recent)[hover] : null;
 
   return (
@@ -200,11 +201,11 @@ function ServiceTile({ check }: { check: Check }) {
         ) : at ? (
           <>
             <span>{time(new Date(at.t), false)}{at.s !== 'ok' && <span style={{ color: COLOR[at.s] }}> · {WORD[at.s].toLowerCase()}</span>}</span>
-            <span><span className="text-white">{at.ms}</span> ms</span>
+            {at.ms != null ? <span><span className="text-white">{at.ms}</span> ms</span> : <span>No response time</span>}
           </>
         ) : (
           <>
-            <span><span className="text-white/90">{check.latency_ms ?? points[points.length - 1].ms}</span> ms now</span>
+            {check.latency_ms != null ? <span><span className="text-white/90">{check.latency_ms}</span> ms now</span> : <span>No response time</span>}
             <span>avg <span className="text-white/90">{avg}</span> ms</span>
           </>
         )}
