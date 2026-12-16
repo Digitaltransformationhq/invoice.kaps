@@ -8,7 +8,7 @@ import { ArrowLeft } from 'lucide-react';
 
 /** Who runs the service, as named in the policy. Confirm before publishing. */
 export const LEGAL_OPERATOR = 'Royalnut Solutions Pvt Ltd, India';
-const EFFECTIVE_DATE = '3 December 2026';
+const EFFECTIVE_DATE = '16 December 2026';
 const SITE = 'https://invoice.kapsca.in';
 
 function LegalLayout({ title, children }: { title: string; children: ReactNode }) {
@@ -61,6 +61,7 @@ export function PrivacyPolicy() {
           <li><strong>Records you create</strong> — customers and their contact and GST details, items, invoices, quotations, delivery challans, credit and debit notes, receipts and payments.</li>
           <li><strong>Auditor access</strong> — names and email addresses of auditors or accountants you invite, and the permissions you give them.</li>
           <li><strong>Technical data</strong> — standard server logs (IP address, device and browser type, time of request) kept by our hosting providers for security and troubleshooting.</li>
+          <li><strong>Error reports</strong> — when something goes wrong in the app, it automatically sends us the error message and technical details, the page you were on, your device, browser and app version, the last few pages you opened and buttons you pressed, and the account it happened on.</li>
         </ul>
         <p className="mt-3">
           We do not use advertising, ad identifiers or third-party analytics or tracking tools. The apps do not
@@ -74,7 +75,8 @@ export function PrivacyPolicy() {
         <ul>
           <li>To provide the service: create, store, print, download and share your documents and reports, including GSTR-1 reports.</li>
           <li>To sign you in, keep your session, reset your password and protect your account.</li>
-          <li>To email invoices or documents to your customers when you ask us to, and to send account emails such as password resets.</li>
+          <li>To email invoices or documents to your customers when you ask us to, and to send account emails such as password resets, welcome messages and notices about the service.</li>
+          <li>To find and fix errors, using the error reports described above.</li>
           <li>To answer your support requests and keep the service secure and working.</li>
         </ul>
         <p className="mt-3">We do not sell your information and we do not use it for advertising.</p>
@@ -84,9 +86,9 @@ export function PrivacyPolicy() {
         <h2>3. Who we share it with</h2>
         <p className="mb-2">We share data only with service providers that run the service for us, under their own security and privacy terms:</p>
         <ul>
-          <li><strong>Supabase</strong> — database and authentication.</li>
+          <li><strong>Supabase</strong> — database, authentication and error reports.</li>
           <li><strong>Vercel</strong> — website hosting.</li>
-          <li><strong>Amazon Web Services (SES)</strong> — sending emails.</li>
+          <li><strong>Resend</strong> — sending emails.</li>
         </ul>
         <p className="mt-3">
           Auditors you invite can see the parts of your company data you allow. We may disclose information if
@@ -108,7 +110,7 @@ export function PrivacyPolicy() {
         <p>
           We keep your data while your account is active. When you delete your account, your account and all your
           company data are permanently deleted from our live database straight away; copies in routine backups are
-          removed as those backups expire. Under GST law you may need to keep your invoices and books for several
+          removed as those backups expire. Error reports linked to your company are deleted with it. Under GST law you may need to keep your invoices and books for several
           years — please export anything you need (PDF or Excel) before deleting your account.
         </p>
       </section>
