@@ -89,9 +89,11 @@ export function PrivacyPolicy() {
           <li><strong>Supabase</strong> — database, authentication and error reports.</li>
           <li><strong>Vercel</strong> — website hosting.</li>
           <li><strong>Resend</strong> — sending emails.</li>
+          <li><strong>Google Fonts</strong> — the fonts used in the app and website. Your device loads them from Google, which receives your IP address and browser details.</li>
         </ul>
         <p className="mt-3">
-          Auditors you invite can see the parts of your company data you allow. We may disclose information if
+          Auditors you invite can see the parts of your company data you allow. Our own authorised staff can
+          also access your account (see Security below). We may disclose information if
           required by law or by a lawful request from a government authority.
         </p>
       </section>
@@ -99,8 +101,10 @@ export function PrivacyPolicy() {
       <section>
         <h2>4. Security</h2>
         <p>
-          All data is sent over encrypted HTTPS connections. Access to your company’s data is restricted to your
-          account and the auditors you authorise. No method of storage or transmission is completely secure, but we
+          All data is sent over encrypted HTTPS connections. Your company’s data can be accessed by your account,
+          the auditors you authorise, and our authorised staff. Our staff can open your account and view, correct
+          or delete its data in order to give support, fix problems and keep the service secure. We keep a log of
+          the changes they make from our admin panel. No method of storage or transmission is completely secure, but we
           take reasonable steps to protect your information.
         </p>
       </section>
@@ -110,7 +114,16 @@ export function PrivacyPolicy() {
         <p>
           We keep your data while your account is active. When you delete your account, your account and all your
           company data are permanently deleted from our live database straight away; copies in routine backups are
-          removed as those backups expire. Error reports linked to your company are deleted with it. Under GST law you may need to keep your invoices and books for several
+          removed as those backups expire. Error reports linked to your company are deleted with it.
+        </p>
+        <p className="mt-3">
+          One thing is not deleted with your account: our log of changes made by our staff. We keep it for
+          security and accountability, and it is not removed automatically. If our staff changed or deleted
+          something in your account, the log can include the details involved, such as your company name, email
+          address, GSTIN or a copy of the record.
+        </p>
+        <p className="mt-3">
+          Under GST law you may need to keep your invoices and books for several
           years — please export anything you need (PDF or Excel) before deleting your account.
         </p>
       </section>
@@ -121,7 +134,7 @@ export function PrivacyPolicy() {
           <li>You can view and correct your details at any time under <em>My Profile</em> and <em>Settings</em>.</li>
           <li>You can export your documents and reports as PDF or Excel.</li>
           <li>
-            You can delete your account and all its data from inside the app, or ask us to do it —
+            You can delete your account and its data from inside the app, or ask us to do it —
             see <Link to="/delete-account">Delete your account</Link>.
           </li>
           <li>You can raise any privacy question or complaint, including under India’s Digital Personal Data Protection Act, 2023, through <em>Help &amp; Support</em> in the app.</li>
@@ -151,8 +164,8 @@ export function DeleteAccountInfo() {
     <LegalLayout title="Delete your GSTInvoice Pro account">
       <section>
         <p>
-          You can permanently delete your GSTInvoice Pro account and all of its data at any time, from the app or
-          the website. This page explains how and what is deleted.
+          You can permanently delete your GSTInvoice Pro account and its data at any time, from the app or
+          the website. This page explains how, what is deleted and what we keep.
         </p>
       </section>
 
@@ -184,7 +197,17 @@ export function DeleteAccountInfo() {
         </ul>
         <p className="mt-3">
           Deletion cannot be undone. Data is removed from our live database immediately; copies in routine backups
-          are removed as those backups expire. We do not keep any of your data after that.
+          are removed as those backups expire.
+        </p>
+      </section>
+
+      <section>
+        <h2>What we keep</h2>
+        <p>
+          We keep our log of changes made by our staff, for security and accountability. If our staff changed or
+          deleted something in your account, the log can include the details involved, such as your company name,
+          email address, GSTIN or a copy of the record. It is not removed automatically. See section 5 of
+          our <Link to="/privacy">Privacy Policy</Link>.
         </p>
       </section>
 
