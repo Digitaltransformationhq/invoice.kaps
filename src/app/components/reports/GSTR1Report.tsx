@@ -5,6 +5,7 @@ import { compactRupees } from '../../../lib/compactRupees';
 import { useAuth } from '../../../contexts/AuthContext';
 import { supabase } from '../../../lib/supabase';
 import { selectForUser } from '../../../lib/auditorData';
+import { fetchAllRows } from '../../../lib/fetchAllRows';
 import { useTaxpayerType } from '../../../lib/useTaxpayerType';
 import { buildGstr1, issuedInPeriod, type SavedInvoice } from '../../../lib/gstr1';
 
@@ -81,6 +82,18 @@ export function GSTR1Report({ onBack, dateRange }: GSTR1ReportProps) {
     const load = async () => {
       setIsLoading(true);
 
+      const fetchNotes = (table: 'credit_notes' | 'debit_notes') =>
+        fetchAllRows<any>((afterId) => {
+          const query = supabase
+            .from(table)
+            .select('id, note_date, status')
+            .eq('company_id', user.company_id)
+            .gte('note_date', dateRange.from)
+            .lte('note_date', dateRange.to)
+            .order('id');
+          return afterId ? query.gt('id', afterId) : query;
+        });
+
       const [companyRes, invoicesRes, creditRes, debitRes] = await Promise.all([
         Promise.resolve(
           supabase
@@ -90,8 +103,8 @@ export function GSTR1Report({ onBack, dateRange }: GSTR1ReportProps) {
             .maybeSingle()
         ),
         selectForUser<any[]>(user, 'reports', 'invoices', () =>
-          Promise.resolve(
-            supabase
+          fetchAllRows<any>((afterId) => {
+            const query = supabase
               .from('invoices')
               .select(`
                 id,
@@ -114,29 +127,12 @@ export function GSTR1Report({ onBack, dateRange }: GSTR1ReportProps) {
               .gte('invoice_date', dateRange.from)
               .lte('invoice_date', dateRange.to)
               .not('status', 'in', '("draft","cancelled")')
-              .order('invoice_date', { ascending: true })
-          ),
+              .order('id');
+            return afterId ? query.gt('id', afterId) : query;
+          }),
         ),
-        selectForUser<any[]>(user, 'credit-notes', 'credit_notes', () =>
-          Promise.resolve(
-            supabase
-              .from('credit_notes')
-              .select('id, note_date, status')
-              .eq('company_id', user.company_id)
-              .gte('note_date', dateRange.from)
-              .lte('note_date', dateRange.to)
-          ),
-        ),
-        selectForUser<any[]>(user, 'credit-notes', 'debit_notes', () =>
-          Promise.resolve(
-            supabase
-              .from('debit_notes')
-              .select('id, note_date, status')
-              .eq('company_id', user.company_id)
-              .gte('note_date', dateRange.from)
-              .lte('note_date', dateRange.to)
-          ),
-        ),
+        selectForUser<any[]>(user, 'credit-notes', 'credit_notes', () => fetchNotes('credit_notes')),
+        selectForUser<any[]>(user, 'credit-notes', 'debit_notes', () => fetchNotes('debit_notes')),
       ]);
 
       const companyData: any = companyRes.data;

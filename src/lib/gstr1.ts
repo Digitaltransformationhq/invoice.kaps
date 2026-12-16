@@ -261,7 +261,8 @@ const rateLine = (row: RateRow, interState: boolean) => ({
 export function buildGstr1(input: Gstr1Input): Gstr1Result {
   const { from, to } = input;
   const invoices = issuedInPeriod(input.invoices, (invoice) => invoice.invoice_date, from, to)
-    .sort((a, b) => a.invoice_date.localeCompare(b.invoice_date));
+    .sort((a, b) => a.invoice_date.localeCompare(b.invoice_date)
+      || a.invoice_number.localeCompare(b.invoice_number, 'en', { numeric: true }));
 
   const errors: string[] = [];
   const addOnPortal: string[] = [];

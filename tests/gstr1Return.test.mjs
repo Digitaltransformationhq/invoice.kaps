@@ -84,6 +84,11 @@ test('drafts, cancelled invoices and other dates stay out', () => {
   assert.equal(result.summary.totalInvoices, 1);
 });
 
+test('invoices of one day are listed by number', () => {
+  const result = build(['INV-10', 'INV-9', 'INV-2'].map((number) => invoice(number, [[18, 100]])));
+  assert.deepEqual(result.b2b.map((r) => r.invoiceNo), ['INV-2', 'INV-9', 'INV-10']);
+});
+
 test('no JSON while something would be wrong', () => {
   const problem = (inv, pattern, extra) => {
     const result = build([inv], extra);
