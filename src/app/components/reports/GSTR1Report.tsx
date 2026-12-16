@@ -5,56 +5,12 @@ import { compactRupees } from '../../../lib/compactRupees';
 import { useAuth } from '../../../contexts/AuthContext';
 import { supabase } from '../../../lib/supabase';
 import { selectForUser } from '../../../lib/auditorData';
+import { useTaxpayerType } from '../../../lib/useTaxpayerType';
+import { buildGstr1, issuedInPeriod, type SavedInvoice } from '../../../lib/gstr1';
 
 interface GSTR1ReportProps {
   onBack: () => void;
   dateRange: { from: string; to: string };
-}
-
-interface B2BRow {
-  gstin: string;
-  invoiceNo: string;
-  invoiceDate: string;
-  invoiceValue: number;
-  taxableValue: number;
-  rate: number;
-  cgst: number;
-  sgst: number;
-  igst: number;
-}
-
-interface B2CLRow {
-  invoiceNo: string;
-  invoiceDate: string;
-  state: string;
-  invoiceValue: number;
-  taxableValue: number;
-  rate: number;
-  cgst: number;
-  sgst: number;
-  igst: number;
-}
-
-interface HSNRow {
-  hsnCode: string;
-  description: string;
-  uqc: string;
-  totalQuantity: number;
-  taxableValue: number;
-  rate: number;
-  cgst: number;
-  sgst: number;
-  igst: number;
-}
-
-interface GSTR1Summary {
-  totalInvoices: number;
-  totalTaxableValue: number;
-  totalCGST: number;
-  totalSGST: number;
-  totalIGST: number;
-  totalTax: number;
-  totalInvoiceValue: number;
 }
 
 const formatDate = (value?: string) => {
@@ -115,18 +71,9 @@ export function GSTR1Report({ onBack, dateRange }: GSTR1ReportProps) {
     legalName: user?.company_name || 'Your Company',
     tradeName: user?.company_name || 'Your Company',
   });
-  const [b2b, setB2b] = useState<B2BRow[]>([]);
-  const [b2cl, setB2cl] = useState<B2CLRow[]>([]);
-  const [hsn, setHsn] = useState<HSNRow[]>([]);
-  const [summary, setSummary] = useState<GSTR1Summary>({
-    totalInvoices: 0,
-    totalTaxableValue: 0,
-    totalCGST: 0,
-    totalSGST: 0,
-    totalIGST: 0,
-    totalTax: 0,
-    totalInvoiceValue: 0,
-  });
+  const [invoices, setInvoices] = useState<SavedInvoice[]>([]);
+  const [noteCount, setNoteCount] = useState<number | null>(null);
+  const { isComposition } = useTaxpayerType();
 
   useEffect(() => {
     if (!user?.company_id) return;
@@ -134,7 +81,7 @@ export function GSTR1Report({ onBack, dateRange }: GSTR1ReportProps) {
     const load = async () => {
       setIsLoading(true);
 
-      const [companyRes, invoicesRes] = await Promise.all([
+      const [companyRes, invoicesRes, creditRes, debitRes] = await Promise.all([
         Promise.resolve(
           supabase
             .from('companies')
@@ -157,6 +104,9 @@ export function GSTR1Report({ onBack, dateRange }: GSTR1ReportProps) {
                 igst,
                 total_amount,
                 status,
+                customer_type,
+                place_of_supply,
+                reverse_charge,
                 customers(gstin, name, state),
                 invoice_items(item_name, hsn, quantity, unit, rate, gst_rate, taxable_amount, tax_amount)
               `)
@@ -165,6 +115,26 @@ export function GSTR1Report({ onBack, dateRange }: GSTR1ReportProps) {
               .lte('invoice_date', dateRange.to)
               .not('status', 'in', '("draft","cancelled")')
               .order('invoice_date', { ascending: true })
+          ),
+        ),
+        selectForUser<any[]>(user, 'credit-notes', 'credit_notes', () =>
+          Promise.resolve(
+            supabase
+              .from('credit_notes')
+              .select('id, note_date, status')
+              .eq('company_id', user.company_id)
+              .gte('note_date', dateRange.from)
+              .lte('note_date', dateRange.to)
+          ),
+        ),
+        selectForUser<any[]>(user, 'credit-notes', 'debit_notes', () =>
+          Promise.resolve(
+            supabase
+              .from('debit_notes')
+              .select('id, note_date, status')
+              .eq('company_id', user.company_id)
+              .gte('note_date', dateRange.from)
+              .lte('note_date', dateRange.to)
           ),
         ),
       ]);
@@ -184,120 +154,29 @@ export function GSTR1Report({ onBack, dateRange }: GSTR1ReportProps) {
         return;
       }
 
-      const invoices = invoicesRes.data || [];
-
-      const newB2b: B2BRow[] = [];
-      const newB2cl: B2CLRow[] = [];
-      const hsnAggregate = new Map<string, HSNRow>();
-      const sum: GSTR1Summary = {
-        totalInvoices: invoices.length,
-        totalTaxableValue: 0,
-        totalCGST: 0,
-        totalSGST: 0,
-        totalIGST: 0,
-        totalTax: 0,
-        totalInvoiceValue: 0,
-      };
-
-      invoices.forEach((inv: any) => {
-        const customer = Array.isArray(inv.customers) ? inv.customers[0] : inv.customers;
-        const items = inv.invoice_items || [];
-
-        const taxableValue = Number(inv.subtotal || 0);
-        const cgst = Number(inv.cgst || 0);
-        const sgst = Number(inv.sgst || 0);
-        const igst = Number(inv.igst || 0);
-        const tax = Number(inv.total_tax || cgst + sgst + igst);
-        const invoiceValue = Number(inv.total_amount || taxableValue + tax);
-
-        // Effective rate = (tax / taxable) × 100, rounded to one decimal — used for the table.
-        const rate = taxableValue > 0 ? Math.round((tax / taxableValue) * 1000) / 10 : 0;
-
-        sum.totalTaxableValue += taxableValue;
-        sum.totalCGST += cgst;
-        sum.totalSGST += sgst;
-        sum.totalIGST += igst;
-        sum.totalTax += tax;
-        sum.totalInvoiceValue += invoiceValue;
-
-        const buyerGstin = (customer?.gstin || '').trim();
-        const buyerState = customer?.state || '';
-
-        if (buyerGstin) {
-          // B2B
-          newB2b.push({
-            gstin: buyerGstin,
-            invoiceNo: inv.invoice_number,
-            invoiceDate: formatDate(inv.invoice_date),
-            invoiceValue,
-            taxableValue,
-            rate,
-            cgst,
-            sgst,
-            igst,
-          });
-        } else if (invoiceValue > 250000 && igst > 0) {
-          // B2C Large (inter-state, >2.5L)
-          newB2cl.push({
-            invoiceNo: inv.invoice_number,
-            invoiceDate: formatDate(inv.invoice_date),
-            state: buyerState,
-            invoiceValue,
-            taxableValue,
-            rate,
-            cgst,
-            sgst,
-            igst,
-          });
-        }
-        // Otherwise: B2C small — folds into the HSN summary, no per-invoice row needed.
-
-        // HSN aggregation
-        items.forEach((it: any) => {
-          const hsnCode = (it.hsn || '').trim() || '—';
-          const gstRate = Number(it.gst_rate || 0);
-          const key = `${hsnCode}__${gstRate}`;
-          const existing = hsnAggregate.get(key);
-          const itemTaxable = Number(it.taxable_amount || 0);
-          const itemTax = Number(it.tax_amount || 0);
-          const itemQty = Number(it.quantity || 0);
-
-          // Per-line CGST/SGST/IGST split mirrors the invoice
-          const itemCgst = igst > 0 ? 0 : itemTax / 2;
-          const itemSgst = igst > 0 ? 0 : itemTax / 2;
-          const itemIgst = igst > 0 ? itemTax : 0;
-
-          if (existing) {
-            existing.totalQuantity += itemQty;
-            existing.taxableValue += itemTaxable;
-            existing.cgst += itemCgst;
-            existing.sgst += itemSgst;
-            existing.igst += itemIgst;
-          } else {
-            hsnAggregate.set(key, {
-              hsnCode,
-              description: it.item_name || '',
-              uqc: it.unit || '—',
-              totalQuantity: itemQty,
-              taxableValue: itemTaxable,
-              rate: gstRate,
-              cgst: itemCgst,
-              sgst: itemSgst,
-              igst: itemIgst,
-            });
-          }
-        });
-      });
-
-      setB2b(newB2b);
-      setB2cl(newB2cl);
-      setHsn(Array.from(hsnAggregate.values()).sort((a, b) => b.taxableValue - a.taxableValue));
-      setSummary(sum);
+      // Auditors receive every invoice and note the company has, so status and
+      // period are applied here too, not only in the queries above.
+      const notes = creditRes.error || debitRes.error
+        ? null
+        : [...(creditRes.data || []), ...(debitRes.data || [])];
+      setNoteCount(notes && issuedInPeriod(notes, (note) => note.note_date, dateRange.from, dateRange.to).length);
+      setInvoices(invoicesRes.data || []);
       setIsLoading(false);
     };
 
     load();
   }, [user?.company_id, dateRange.from, dateRange.to]);
+
+  const { b2b, b2cl, b2cs, hsn, summary, errors, addOnPortal, payload } = useMemo(
+    () => buildGstr1({
+      sellerGstin: companyDetails.gstin,
+      from: dateRange.from,
+      to: dateRange.to,
+      invoices,
+      noteCount,
+    }),
+    [companyDetails.gstin, dateRange.from, dateRange.to, invoices, noteCount],
+  );
 
   const periodLabel = useMemo(() => derivePeriodLabel(dateRange), [dateRange.from, dateRange.to]);
   const periodSlug = periodLabel.replace(/[^A-Za-z0-9]+/g, '_');
@@ -307,7 +186,7 @@ export function GSTR1Report({ onBack, dateRange }: GSTR1ReportProps) {
       b2b.map((r) => ({
         GSTIN: r.gstin,
         Invoice_No: r.invoiceNo,
-        Invoice_Date: r.invoiceDate,
+        Invoice_Date: formatDate(r.invoiceDate),
         Invoice_Value: r.invoiceValue.toFixed(2),
         Taxable_Value: r.taxableValue.toFixed(2),
         Rate: r.rate,
@@ -324,7 +203,7 @@ export function GSTR1Report({ onBack, dateRange }: GSTR1ReportProps) {
     downloadCSV(
       b2cl.map((r) => ({
         Invoice_No: r.invoiceNo,
-        Invoice_Date: r.invoiceDate,
+        Invoice_Date: formatDate(r.invoiceDate),
         State: r.state,
         Invoice_Value: r.invoiceValue.toFixed(2),
         Taxable_Value: r.taxableValue.toFixed(2),
@@ -338,9 +217,26 @@ export function GSTR1Report({ onBack, dateRange }: GSTR1ReportProps) {
     );
   };
 
+  const downloadB2CSCSV = () => {
+    downloadCSV(
+      b2cs.map((r) => ({
+        Type: r.interState ? 'Inter-State' : 'Intra-State',
+        Place_Of_Supply: `${r.pos}-${r.state}`,
+        Taxable_Value: r.taxableValue.toFixed(2),
+        Rate: r.rate,
+        CGST: r.cgst.toFixed(2),
+        SGST: r.sgst.toFixed(2),
+        IGST: r.igst.toFixed(2),
+      })),
+      `GSTR1_B2CS_${periodSlug}.csv`,
+      ['Type', 'Place_Of_Supply', 'Taxable_Value', 'Rate', 'CGST', 'SGST', 'IGST'],
+    );
+  };
+
   const downloadHSNCSV = () => {
     downloadCSV(
       hsn.map((r) => ({
+        Buyers: r.buyers,
         HSN_Code: r.hsnCode,
         Description: r.description,
         UQC: r.uqc,
@@ -352,36 +248,35 @@ export function GSTR1Report({ onBack, dateRange }: GSTR1ReportProps) {
         IGST: r.igst.toFixed(2),
       })),
       `GSTR1_HSN_Summary_${periodSlug}.csv`,
-      ['HSN_Code', 'Description', 'UQC', 'Total_Quantity', 'Taxable_Value', 'Rate', 'CGST', 'SGST', 'IGST'],
+      ['Buyers', 'HSN_Code', 'Description', 'UQC', 'Total_Quantity', 'Taxable_Value', 'Rate', 'CGST', 'SGST', 'IGST'],
     );
   };
 
   const downloadAllCSV = () => {
-    if (b2b.length === 0 && b2cl.length === 0 && hsn.length === 0) {
+    if (b2b.length === 0 && b2cl.length === 0 && b2cs.length === 0 && hsn.length === 0) {
       toast.error('Nothing to export — no invoices in this period.');
       return;
     }
     if (b2b.length > 0) downloadB2BCSV();
     if (b2cl.length > 0) setTimeout(() => downloadB2CLCSV(), 120);
-    if (hsn.length > 0) setTimeout(() => downloadHSNCSV(), 240);
+    if (b2cs.length > 0) setTimeout(() => downloadB2CSCSV(), 240);
+    if (hsn.length > 0) setTimeout(() => downloadHSNCSV(), 360);
   };
 
   const downloadJSON = () => {
-    const payload = {
-      gstin: companyDetails.gstin,
-      fp: periodSlug, // filing period
-      gt: summary.totalInvoiceValue,
-      cur_gt: summary.totalTaxableValue,
-      b2b,
-      b2cl,
-      hsn,
-      summary,
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8;' });
+    if (isComposition) {
+      toast.error('Composition dealers do not file GSTR-1.');
+      return;
+    }
+    if (!payload) {
+      toast.error(errors[0] || 'Nothing to export — no invoices in this period.');
+      return;
+    }
+    const blob = new Blob([JSON.stringify(payload)], { type: 'application/json;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `GSTR1_${periodSlug}.json`;
+    link.download = `GSTR1_${payload.gstin}_${payload.fp}.json`;
     link.style.visibility = 'hidden';
     document.body.appendChild(link);
     link.click();
@@ -455,6 +350,16 @@ export function GSTR1Report({ onBack, dateRange }: GSTR1ReportProps) {
         </div>
       </div>
 
+      {!isLoading && isComposition && (
+        <Notice title="GSTR-1 does not apply to you" items={['Your company is set as a composition dealer, and composition dealers do not file GSTR-1.']} />
+      )}
+      {!isLoading && !isComposition && summary.totalInvoices > 0 && errors.length > 0 && (
+        <Notice title="Fix these to download the JSON" items={errors} />
+      )}
+      {!isLoading && !isComposition && addOnPortal.length > 0 && (
+        <Notice title="Not in the JSON: add these on the GST portal" items={addOnPortal} />
+      )}
+
       {/* Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <SummaryStat label="Total Invoices" value={isLoading ? '—' : String(summary.totalInvoices)} />
@@ -481,7 +386,7 @@ export function GSTR1Report({ onBack, dateRange }: GSTR1ReportProps) {
                 <tr key={index} className="bg-violet-50/40 dark:bg-violet-500/[0.03] hover:bg-violet-100/60 dark:hover:bg-violet-500/[0.08] transition-colors">
                   <td className="px-4 py-3 text-sm font-mono">{item.gstin}</td>
                   <td className="px-4 py-3 text-sm font-mono">{item.invoiceNo}</td>
-                  <td className="px-4 py-3 text-sm text-muted-foreground">{item.invoiceDate}</td>
+                  <td className="px-4 py-3 text-sm text-muted-foreground">{formatDate(item.invoiceDate)}</td>
                   <td className="px-4 py-3 text-sm text-left font-medium tabular-nums">₹{formatRupee(item.invoiceValue)}</td>
                   <td className="px-4 py-3 text-sm text-left tabular-nums">₹{formatRupee(item.taxableValue)}</td>
                   <td className="px-4 py-3 text-sm text-left tabular-nums">{item.rate}%</td>
@@ -497,8 +402,8 @@ export function GSTR1Report({ onBack, dateRange }: GSTR1ReportProps) {
 
       {/* B2CL */}
       <SectionCard
-        title="5A, 5B — B2C Large (>₹2.5L, Inter-State)"
-        subtitle="B2C invoices above ₹2.5 lakhs to unregistered customers in other states"
+        title="5A, 5B — B2C Large (Inter-State)"
+        subtitle="Invoices above ₹1 lakh to customers without a GSTIN in other states (₹2.5 lakh before August 2024)"
         recordsLabel={`${b2cl.length} Records`}
         onDownloadCsv={downloadB2CLCSV}
         isLoading={isLoading}
@@ -512,7 +417,7 @@ export function GSTR1Report({ onBack, dateRange }: GSTR1ReportProps) {
               {b2cl.map((item, index) => (
                 <tr key={index} className="bg-violet-50/40 dark:bg-violet-500/[0.03] hover:bg-violet-100/60 dark:hover:bg-violet-500/[0.08] transition-colors">
                   <td className="px-4 py-3 text-sm font-mono">{item.invoiceNo}</td>
-                  <td className="px-4 py-3 text-sm text-muted-foreground">{item.invoiceDate}</td>
+                  <td className="px-4 py-3 text-sm text-muted-foreground">{formatDate(item.invoiceDate)}</td>
                   <td className="px-4 py-3 text-sm">{item.state || '—'}</td>
                   <td className="px-4 py-3 text-sm text-left font-medium tabular-nums">₹{formatRupee(item.invoiceValue)}</td>
                   <td className="px-4 py-3 text-sm text-left tabular-nums">₹{formatRupee(item.taxableValue)}</td>
@@ -527,10 +432,40 @@ export function GSTR1Report({ onBack, dateRange }: GSTR1ReportProps) {
         )}
       </SectionCard>
 
+      {/* B2CS */}
+      <SectionCard
+        title="7 — B2C Small"
+        subtitle="All other taxed sales to customers without a GSTIN, totalled by state and rate"
+        recordsLabel={`${b2cs.length} Records`}
+        onDownloadCsv={downloadB2CSCSV}
+        isLoading={isLoading}
+      >
+        {b2cs.length === 0 ? (
+          <EmptyRow text={isLoading ? 'Loading…' : 'No B2C Small sales in this period.'} />
+        ) : (
+          <table className="w-full">
+            <ReportTableHead headers={['Place of Supply', 'Type', 'Taxable Value', 'Rate', 'CGST', 'SGST', 'IGST']} />
+            <tbody className="divide-y divide-violet-100 dark:divide-violet-400/10">
+              {b2cs.map((item, index) => (
+                <tr key={index} className="bg-violet-50/40 dark:bg-violet-500/[0.03] hover:bg-violet-100/60 dark:hover:bg-violet-500/[0.08] transition-colors">
+                  <td className="px-4 py-3 text-sm">{item.state || '—'}</td>
+                  <td className="px-4 py-3 text-sm">{item.interState ? 'Inter-State' : 'Intra-State'}</td>
+                  <td className="px-4 py-3 text-sm text-left font-medium tabular-nums">₹{formatRupee(item.taxableValue)}</td>
+                  <td className="px-4 py-3 text-sm text-left tabular-nums">{item.rate}%</td>
+                  <td className="px-4 py-3 text-sm text-left tabular-nums">₹{formatRupee(item.cgst)}</td>
+                  <td className="px-4 py-3 text-sm text-left tabular-nums">₹{formatRupee(item.sgst)}</td>
+                  <td className="px-4 py-3 text-sm text-left tabular-nums">{item.igst > 0 ? `₹${formatRupee(item.igst)}` : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </SectionCard>
+
       {/* HSN Summary */}
       <SectionCard
         title="12 — HSN Summary of Outward Supplies"
-        subtitle="HSN-wise summary of all outward supplies"
+        subtitle="HSN-wise summary of all outward supplies, B2B and B2C apart"
         recordsLabel={`${hsn.length} HSN Codes`}
         onDownloadCsv={downloadHSNCSV}
         isLoading={isLoading}
@@ -539,10 +474,11 @@ export function GSTR1Report({ onBack, dateRange }: GSTR1ReportProps) {
           <EmptyRow text={isLoading ? 'Loading…' : 'No HSN data in this period.'} />
         ) : (
           <table className="w-full">
-            <ReportTableHead headers={['HSN Code', 'Description', 'UQC', 'Total Qty', 'Taxable Value', 'Rate', 'CGST', 'SGST', 'IGST']} />
+            <ReportTableHead headers={['Buyers', 'HSN Code', 'Description', 'UQC', 'Total Qty', 'Taxable Value', 'Rate', 'CGST', 'SGST', 'IGST']} />
             <tbody className="divide-y divide-violet-100 dark:divide-violet-400/10">
               {hsn.map((item, index) => (
                 <tr key={index} className="bg-violet-50/40 dark:bg-violet-500/[0.03] hover:bg-violet-100/60 dark:hover:bg-violet-500/[0.08] transition-colors">
+                  <td className="px-4 py-3 text-sm">{item.buyers}</td>
                   <td className="px-4 py-3 text-sm font-mono font-medium">{item.hsnCode}</td>
                   <td className="px-4 py-3 text-sm">{item.description}</td>
                   <td className="px-4 py-3 text-sm">{item.uqc}</td>
@@ -592,6 +528,19 @@ export function GSTR1Report({ onBack, dateRange }: GSTR1ReportProps) {
           </li>
         </ul>
       </div>
+    </div>
+  );
+}
+
+function Notice({ title, items }: { title: string; items: string[] }) {
+  const shown = items.slice(0, 12);
+  return (
+    <div className="bg-warning/10 border border-warning/30 rounded-xl p-5">
+      <h3 className="text-[14px] font-semibold text-foreground tracking-tight mb-2">{title}</h3>
+      <ul className="space-y-1.5 text-sm text-muted-foreground list-disc pl-5 break-words">
+        {shown.map((item) => <li key={item}>{item}</li>)}
+        {items.length > shown.length && <li>And {items.length - shown.length} more.</li>}
+      </ul>
     </div>
   );
 }
