@@ -687,7 +687,7 @@ export function CreditNotesList() {
           </table>
         </div>
 
-        {/* Pagination */}
+        {/* Footer */}
         <div className="px-6 py-4 border-t border-violet-100 dark:border-violet-400/15 flex items-center justify-between">
           <div className="text-sm text-muted-foreground">
             {selectedNotes.length > 0 ? (
@@ -695,15 +695,6 @@ export function CreditNotesList() {
             ) : (
               <span>Showing {filteredNotes.length} of {creditNotes.length} notes</span>
             )}
-          </div>
-          <div className="flex gap-2">
-            <button className="px-3 py-1.5 border border-violet-200 dark:border-violet-400/25 bg-card text-foreground rounded text-sm hover:bg-violet-50 dark:hover:bg-violet-500/10 transition-colors">
-              Previous
-            </button>
-            <button className="px-3 py-1.5 bg-violet-500 text-white rounded text-sm font-semibold shadow-[0_2px_8px_-2px_rgba(139,92,246,0.5)]">1</button>
-            <button className="px-3 py-1.5 border border-violet-200 dark:border-violet-400/25 bg-card text-foreground rounded text-sm hover:bg-violet-50 dark:hover:bg-violet-500/10 transition-colors">
-              Next
-            </button>
           </div>
         </div>
       </div>

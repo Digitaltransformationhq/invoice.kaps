@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Search, Filter, Download, Phone, Mail, AlertCircle, Clock, TrendingUp, Users, CheckCircle2, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import ExcelJS from 'exceljs';
+import { compactRupees } from '../../../lib/compactRupees';
 import { supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../contexts/AuthContext';
 import { logAuditorAction, selectForUser } from '../../../lib/auditorData';
@@ -455,7 +456,7 @@ export function OutstandingList() {
             <AlertCircle className="w-5 h-5 text-destructive" />
           </div>
           <div className="text-[28px] sm:text-[32px] font-semibold tracking-tight tabular-nums text-destructive mb-1">
-            ₹{(stats.total / 100000).toFixed(2)}<span className="text-xs ml-0.5 font-normal">L</span>
+            {compactRupees(stats.total)}
           </div>
           <div className="text-xs text-muted-foreground">
             {stats.invoiceCount} invoices • {stats.customerCount} customers
@@ -464,28 +465,28 @@ export function OutstandingList() {
 
         <StatCard
           label="Current"
-          value={`₹${(stats.current / 1000).toFixed(0)}K`}
+          value={compactRupees(stats.current)}
           color="success"
           active={statusFilter === 'current'}
           onClick={() => setStatusFilter('current')}
         />
         <StatCard
           label="1-30 Days"
-          value={`₹${(stats.overdue30 / 1000).toFixed(0)}K`}
+          value={compactRupees(stats.overdue30)}
           color="warning"
           active={statusFilter === 'overdue-30'}
           onClick={() => setStatusFilter('overdue-30')}
         />
         <StatCard
           label="31-60 Days"
-          value={`₹${(stats.overdue60 / 1000).toFixed(0)}K`}
+          value={compactRupees(stats.overdue60)}
           color="warning"
           active={statusFilter === 'overdue-60'}
           onClick={() => setStatusFilter('overdue-60')}
         />
         <StatCard
           label="60+ Days"
-          value={`₹${(stats.overdue90 / 1000).toFixed(0)}K`}
+          value={compactRupees(stats.overdue90)}
           color="destructive"
           active={statusFilter === 'overdue-90'}
           onClick={() => setStatusFilter('overdue-90')}

@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { GSTR1Report } from './GSTR1Report';
 import { SalesReport } from './SalesReport';
 import { TaxSummaryReport } from './TaxSummaryReport';
+import { compactRupees } from '../../../lib/compactRupees';
 import { useAuth } from '../../../contexts/AuthContext';
 import { supabase } from '../../../lib/supabase';
 import { selectForUser } from '../../../lib/auditorData';
@@ -164,7 +165,6 @@ export function ReportsDashboard() {
     setAppliedRange({ from, to });
   };
 
-  const formatLakh = (value: number) => `${(value / 100000).toFixed(2)}`;
   const collectionsPending = Math.max(0, quickStats.totalRevenue - quickStats.totalReceipts);
 
   return (
@@ -250,24 +250,24 @@ export function ReportsDashboard() {
         />
         <StatCard
           label="Total Revenue"
-          value={isLoading ? '—' : `₹${formatLakh(quickStats.totalRevenue)}L`}
+          value={isLoading ? '—' : compactRupees(quickStats.totalRevenue)}
           icon={TrendingUp}
           iconClass="text-success"
           footer="Issued invoices total"
         />
         <StatCard
           label="Total GST"
-          value={isLoading ? '—' : `₹${formatLakh(quickStats.totalGST)}L`}
+          value={isLoading ? '—' : compactRupees(quickStats.totalGST)}
           icon={PieChart}
           iconClass="text-warning"
           footer="Tax collected"
         />
         <StatCard
           label="Collections"
-          value={isLoading ? '—' : `₹${formatLakh(quickStats.totalReceipts)}L`}
+          value={isLoading ? '—' : compactRupees(quickStats.totalReceipts)}
           icon={BarChart3}
           iconClass="text-violet-600 dark:text-violet-300"
-          footer={isLoading ? ' ' : collectionsPending > 0 ? `₹${(collectionsPending / 1000).toFixed(0)}K pending` : 'Fully collected'}
+          footer={isLoading ? ' ' : collectionsPending > 0 ? `${compactRupees(collectionsPending)} pending` : 'Fully collected'}
           footerClass={collectionsPending > 0 ? 'text-warning' : 'text-success'}
         />
       </div>

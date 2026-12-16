@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, FileSpreadsheet, CheckCircle, FileText, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { compactRupees } from '../../../lib/compactRupees';
 import { useAuth } from '../../../contexts/AuthContext';
 import { supabase } from '../../../lib/supabase';
 import { selectForUser } from '../../../lib/auditorData';
@@ -457,9 +458,9 @@ export function GSTR1Report({ onBack, dateRange }: GSTR1ReportProps) {
       {/* Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <SummaryStat label="Total Invoices" value={isLoading ? '—' : String(summary.totalInvoices)} />
-        <SummaryStat label="Taxable Value" value={isLoading ? '—' : `₹${(summary.totalTaxableValue / 100000).toFixed(2)}L`} />
-        <SummaryStat label="Total Tax" value={isLoading ? '—' : `₹${(summary.totalTax / 100000).toFixed(2)}L`} valueClass="text-warning" />
-        <SummaryStat label="Invoice Value" value={isLoading ? '—' : `₹${(summary.totalInvoiceValue / 100000).toFixed(2)}L`} valueClass="text-success" />
+        <SummaryStat label="Taxable Value" value={isLoading ? '—' : compactRupees(summary.totalTaxableValue)} />
+        <SummaryStat label="Total Tax" value={isLoading ? '—' : compactRupees(summary.totalTax)} valueClass="text-warning" />
+        <SummaryStat label="Invoice Value" value={isLoading ? '—' : compactRupees(summary.totalInvoiceValue)} valueClass="text-success" />
       </div>
 
       {/* B2B Supplies */}

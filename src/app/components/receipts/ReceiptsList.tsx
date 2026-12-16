@@ -7,6 +7,7 @@ import ExcelJS from 'exceljs';
 import { ReceiptPreview } from './ReceiptPreview';
 import { useAuth } from '../../../contexts/AuthContext';
 import { supabase } from '../../../lib/supabase';
+import { compactRupees } from '../../../lib/compactRupees';
 import { deleteForUser, logAuditorAction, selectForUser, updateForUser } from '../../../lib/auditorData';
 
 interface ReceiptCustomer {
@@ -462,7 +463,7 @@ export function ReceiptsList() {
         <div className="bg-card border border-violet-300 dark:border-violet-400/30 rounded-xl p-5 shadow-[0_1px_2px_rgba(139,92,246,0.08)]">
           <div className="text-[11px] uppercase tracking-wider font-semibold text-muted-foreground mb-1.5">Total Received</div>
           <div className="text-[28px] sm:text-[32px] font-semibold tracking-tight tabular-nums text-success">
-            ₹{(stats.totalAmount / 100000).toFixed(1)}<span className="text-xs ml-0.5 font-normal">L</span>
+            {compactRupees(stats.totalAmount)}
           </div>
         </div>
       </div>
@@ -641,7 +642,7 @@ export function ReceiptsList() {
           </table>
         </div>
 
-        {/* Pagination */}
+        {/* Footer */}
         <div className="px-6 py-4 border-t border-violet-100 dark:border-violet-400/15 flex items-center justify-between">
           <div className="text-sm text-muted-foreground">
             {selectedReceipts.length > 0 ? (
@@ -649,15 +650,6 @@ export function ReceiptsList() {
             ) : (
               <span>Showing {filteredReceipts.length} of {receipts.length} receipts</span>
             )}
-          </div>
-          <div className="flex gap-2">
-            <button className="px-3 py-1.5 border border-violet-200 dark:border-violet-400/25 bg-card text-foreground rounded text-sm hover:bg-violet-50 dark:hover:bg-violet-500/10 transition-colors">
-              Previous
-            </button>
-            <button className="px-3 py-1.5 bg-violet-500 text-white rounded text-sm font-semibold shadow-[0_2px_8px_-2px_rgba(139,92,246,0.5)]">1</button>
-            <button className="px-3 py-1.5 border border-violet-200 dark:border-violet-400/25 bg-card text-foreground rounded text-sm hover:bg-violet-50 dark:hover:bg-violet-500/10 transition-colors">
-              Next
-            </button>
           </div>
         </div>
       </div>
