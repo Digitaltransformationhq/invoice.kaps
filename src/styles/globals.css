@@ -358,3 +358,26 @@ html {
   background-color: rgb(139 92 246 / 0.12) !important;
   color: rgb(196 181 253) !important;
 }
+
+/* A document page is white paper in every theme. Inside the always-dark admin
+ * panel the theme's light text would otherwise vanish on it, on screen and in
+ * the PDF, so the page gets the light palette back. In the base layer so a
+ * format's own colour utilities (`text-black`) still win. */
+@layer base {
+  .dark .invoice-print-page {
+    --foreground: #0F172A;
+    --card: #FFFFFF;
+    --card-foreground: #0F172A;
+    --primary: #1F1B47;
+    --primary-foreground: #FFFFFF;
+    --secondary: #F4F3FB;
+    --secondary-foreground: #0F172A;
+    --muted: #F4F3FB;
+    --muted-foreground: #64748B;
+    --accent: #8B5CF6;
+    --accent-foreground: #FFFFFF;
+    --border: #E2E8F0;
+    color: var(--foreground);
+    color-scheme: light;
+  }
+}
