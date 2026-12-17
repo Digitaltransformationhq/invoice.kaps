@@ -538,7 +538,7 @@ export function InvoicePreview({
 
   return (
     <div className="invoice-preview-modal fixed inset-0 bg-black/50 z-50 flex items-center justify-center kaps-safe-overlay [--kaps-overlay-pad:0.5rem] sm:[--kaps-overlay-pad:1rem]">
-      <div className="invoice-preview-shell bg-white rounded-lg shadow-2xl max-w-5xl w-full max-h-[96vh] sm:max-h-[90vh] flex flex-col">
+      <div className="invoice-preview-shell bg-white dark:bg-card dark:text-foreground rounded-lg shadow-2xl max-w-5xl w-full max-h-[96vh] sm:max-h-[90vh] flex flex-col">
         {/* Modal Header */}
         <div className="invoice-preview-actions flex items-center justify-between gap-2 px-3 sm:px-6 py-3 sm:py-4 border-b border-border">
           <h2 className="hidden sm:block text-lg font-semibold text-foreground shrink-0">{title}</h2>
